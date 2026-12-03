@@ -1,6 +1,7 @@
 import {
   parseChordProgressionSections,
 } from '@/components/nodes/instruments/chord/chord';
+import { hydraCodeToNodes } from './hydra-to-nodes';
 import {
   serializeCalls,
   signals,
@@ -614,21 +615,34 @@ export function codeToNodes(
   }
 
   if (hydra) {
-    const id = nextId();
-    const size = estimateNodeSize('hydra-node', { code: hydra });
-    createdNodes.push({
-      id,
-      type: 'hydra-node',
-      position: { x: utilityX, y: originY },
-      data: {
-        title: 'Hydra',
-        code: hydra,
-        opacity: 0.45,
-        state,
-      },
+    const builtHydra = hydraCodeToNodes(hydra, {
+      originX: utilityX,
+      originY,
+      state,
+      nextId,
     });
-    utilityX += size.width + 28;
-    utilityHeight = Math.max(utilityHeight, size.height);
+    if (builtHydra) {
+      createdNodes.push(...builtHydra.nodes);
+      createdEdges.push(...builtHydra.edges);
+      utilityX += builtHydra.width + 28;
+      utilityHeight = Math.max(utilityHeight, builtHydra.height);
+    } else {
+      const id = nextId();
+      const size = estimateNodeSize('hydra-node', { code: hydra });
+      createdNodes.push({
+        id,
+        type: 'hydra-node',
+        position: { x: utilityX, y: originY },
+        data: {
+          title: 'Hydra Code',
+          code: hydra,
+          opacity: 0.45,
+          state,
+        },
+      });
+      utilityX += size.width + 28;
+      utilityHeight = Math.max(utilityHeight, size.height);
+    }
   }
 
   const patternOriginY =

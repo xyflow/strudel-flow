@@ -7,10 +7,10 @@ import {
 
 export default defineNode({
   id: 'hydra-node',
-  title: 'Hydra',
-  category: 'Audio Effects',
-  icon: 'Sparkles',
-  order: 95,
+  title: 'Hydra Code',
+  category: 'Visuals',
+  icon: 'Code',
+  order: 6,
   parameters: {},
   defaults: {
     code: DEFAULT_HYDRA_CODE,

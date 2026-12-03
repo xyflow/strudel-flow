@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type Hydra from 'hydra-synth';
 import { useAppStore } from '@/store/app-store';
+import { compileHydraGraph } from '@/lib/hydra-compiler';
 
 function runHydraCode(hydra: Hydra, rawCode: string) {
   const cleaned = rawCode
@@ -26,29 +27,25 @@ export function HydraBackground() {
   const hydraRef = useRef<{ instance: Hydra; canvas: HTMLCanvasElement } | null>(
     null,
   );
-  const hydraNode = useAppStore((state) =>
-    state.nodes.find(
-      (node) => node.type === 'hydra-node' && node.data.state !== 'paused',
-    ),
-  );
+  const nodes = useAppStore((state) => state.nodes);
+  const edges = useAppStore((state) => state.edges);
   const updateNodeData = useAppStore((state) => state.updateNodeData);
 
-  const activeId = hydraNode?.id;
-  const code =
-    typeof hydraNode?.data.code === 'string' ? hydraNode.data.code : '';
-  const opacity =
-    typeof hydraNode?.data.opacity === 'number' &&
-    Number.isFinite(hydraNode.data.opacity)
-      ? hydraNode.data.opacity
-      : 0.45;
+  const compiled = useMemo(
+    () => compileHydraGraph(nodes, edges),
+    [nodes, edges],
+  );
+
+  const ownerKey = compiled.ownerNodeIds.join(',');
 
   useEffect(() => {
-    if (!activeId) {
+    if (!compiled.active) {
       hydraRef.current?.instance.hush();
       return;
     }
 
     let cancelled = false;
+    const owners = ownerKey ? ownerKey.split(',') : [];
 
     const timer = window.setTimeout(() => {
       void (async () => {
@@ -56,7 +53,10 @@ export function HydraBackground() {
           const canvas = canvasRef.current;
           if (!canvas || cancelled) return;
 
-          if (typeof (globalThis as Record<string, unknown>).global === 'undefined') {
+          if (
+            typeof (globalThis as Record<string, unknown>).global ===
+            'undefined'
+          ) {
             (globalThis as Record<string, unknown>).global = globalThis;
           }
 
@@ -77,27 +77,27 @@ export function HydraBackground() {
             hydraRef.current = { instance, canvas };
           }
           if (cancelled || !hydraRef.current) return;
-          runHydraCode(hydraRef.current.instance, code);
-          updateNodeData(activeId, { hydraError: null });
+          runHydraCode(hydraRef.current.instance, compiled.code);
+          for (const id of owners) updateNodeData(id, { hydraError: null });
         } catch (error) {
           if (!cancelled) {
-            updateNodeData(activeId, {
-              hydraError:
-                error instanceof Error ? error.message : String(error),
-            });
+            const message =
+              error instanceof Error ? error.message : String(error);
+            for (const id of owners)
+              updateNodeData(id, { hydraError: message });
           }
         }
       })();
-    }, 120);
+    }, 80);
 
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [activeId, code, updateNodeData]);
+  }, [compiled.active, compiled.code, ownerKey, updateNodeData]);
 
   useEffect(() => {
-    if (!activeId) return;
+    if (!compiled.active) return;
     const onResize = () => {
       const canvas = canvasRef.current;
       if (!canvas || !hydraRef.current) return;
@@ -110,7 +110,7 @@ export function HydraBackground() {
     };
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
-  }, [activeId]);
+  }, [compiled.active]);
 
   return (
     <canvas
@@ -118,8 +118,8 @@ export function HydraBackground() {
       aria-hidden="true"
       className="pointer-events-none fixed inset-0 z-0 h-full w-full transition-opacity duration-200"
       style={{
-        opacity: activeId ? opacity : 0,
-        visibility: activeId ? 'visible' : 'hidden',
+        opacity: compiled.active ? compiled.opacity : 0,
+        visibility: compiled.active ? 'visible' : 'hidden',
       }}
     />
   );

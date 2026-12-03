@@ -13,6 +13,10 @@ import {
   Activity,
   Layers,
   Sparkles,
+  Palette,
+  Shapes,
+  Blend,
+  Monitor,
 } from 'lucide-react';
 
 export const iconMapping = {
@@ -30,4 +34,8 @@ export const iconMapping = {
   Activity,
   Layers,
   Sparkles,
+  Palette,
+  Shapes,
+  Blend,
+  Monitor,
 };

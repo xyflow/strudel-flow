@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import { NodeContextMenu } from './node-context-menu';
 import { ReactFlow, type OnNodeDrag } from '@xyflow/react';
 import { useShallow } from 'zustand/react/shallow';
@@ -14,6 +14,7 @@ import { useKeyboardShortcuts } from '@/hooks/use-keyboard-shortcuts';
 import { useNodeClipboard } from '@/hooks/use-node-clipboard';
 import { useThemeCss } from '@/hooks/use-theme-css';
 import { fitViewOptions } from './fit-view-options';
+import { compileHydraGraph } from '@/lib/hydra-compiler';
 import {
   getAbsolutePosition,
   getNodeDimensions,
@@ -64,8 +65,9 @@ export default function Editor() {
   );
   useThemeCss(theme);
 
-  const hasActiveHydra = nodes.some(
-    (node) => node.type === 'hydra-node' && node.data.state !== 'paused',
+  const hasActiveHydra = useMemo(
+    () => compileHydraGraph(nodes, edges).active,
+    [nodes, edges],
   );
 
   const onNodeDragStop: OnNodeDrag<AppNode> = useCallback(

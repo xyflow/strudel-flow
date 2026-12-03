@@ -1,10 +1,11 @@
 import { Edge } from '@xyflow/react';
 import { AppNode } from '@/components/nodes/registry';
+import { HYDRA_NODE_TYPES } from './hydra-catalog';
 
 export const NON_AUDIO_NODE_TYPES = new Set([
   'samples-node',
   'note-node',
-  'hydra-node',
+  ...HYDRA_NODE_TYPES,
 ]);
 
 export function sortNodesParentsFirst(nodes: AppNode[]): AppNode[] {

@@ -5,6 +5,8 @@ import { useAppStore } from '@/store/app-store';
 import { copySelectedNodes } from '@/lib/node-clipboard';
 import { codeToNodes } from '@/lib/code-to-nodes';
 import { generateOutput } from '@/lib/strudel';
+import { compileHydraGraph } from '@/lib/hydra-compiler';
+import { HYDRA_NODE_TYPES } from '@/lib/hydra-catalog';
 import {
   findConnectedComponents,
   sortNodesParentsFirst,
@@ -38,42 +40,58 @@ export function useNodeClipboard() {
       const selection = copySelectedNodes(state);
       if (!selection) return;
       try {
-        const fragment = selection.nodes.every(
-          (node) =>
-            nodeDefinitions[node.type]?.category === 'Audio Effects' &&
-            node.type !== 'samples-node' &&
-            node.type !== 'note-node' &&
-            node.type !== 'hydra-node',
+        const onlyHydra = selection.nodes.every((node) =>
+          HYDRA_NODE_TYPES.has(node.type),
         );
-        let code = generateOutput(
-          selection.nodes,
-          selection.edges,
-          state.cpm,
-          state.bpc,
-          { clipboard: true, fragment, includeTempo: !fragment },
-        );
-        if (!fragment) {
-          const selectedIds = new Set(selection.nodes.map((node) => node.id));
-          const connectedIds = new Set(
-            findConnectedComponents(state.nodes, state.edges)
-              .filter((ids) => ids.some((id) => selectedIds.has(id)))
-              .flat(),
+        let code = '';
+        if (onlyHydra) {
+          const compiled = compileHydraGraph(selection.nodes, selection.edges);
+          code = compiled.code ? `await initHydra()\n${compiled.code}` : '';
+        } else {
+          const fragment = selection.nodes.every(
+            (node) =>
+              nodeDefinitions[node.type]?.category === 'Audio Effects' &&
+              node.type !== 'samples-node' &&
+              node.type !== 'note-node' &&
+              !HYDRA_NODE_TYPES.has(node.type),
           );
-          const setup = state.nodes
-            .filter(
-              (node) =>
-                node.type === 'samples-node' || connectedIds.has(node.id),
-            )
-            .flatMap((node) => {
-              const samples =
-                node.type === 'samples-node'
-                  ? `samples(${serializeLiteral(node.data.source ?? node.data.sampleMap)});`
-                  : '';
-              return [samples, String(node.data.setup ?? '')].filter(
-                (item) => item && !code.includes(item),
-              );
-            });
-          if (setup.length) code = [...new Set(setup), code].join('\n');
+          code = generateOutput(
+            selection.nodes,
+            selection.edges,
+            state.cpm,
+            state.bpc,
+            { clipboard: true, fragment, includeTempo: !fragment },
+          );
+          if (!fragment) {
+            const selectedIds = new Set(selection.nodes.map((node) => node.id));
+            const connectedIds = new Set(
+              findConnectedComponents(state.nodes, state.edges)
+                .filter((ids) => ids.some((id) => selectedIds.has(id)))
+                .flat(),
+            );
+            const setup = state.nodes
+              .filter(
+                (node) =>
+                  node.type === 'samples-node' || connectedIds.has(node.id),
+              )
+              .flatMap((node) => {
+                const samples =
+                  node.type === 'samples-node'
+                    ? `samples(${serializeLiteral(node.data.source ?? node.data.sampleMap)});`
+                    : '';
+                return [samples, String(node.data.setup ?? '')].filter(
+                  (item) => item && !code.includes(item),
+                );
+              });
+            if (setup.length) code = [...new Set(setup), code].join('\n');
+          }
+          const compiledHydra = compileHydraGraph(
+            selection.nodes,
+            selection.edges,
+          );
+          if (compiledHydra.code) {
+            code = `await initHydra()\n${compiledHydra.code}\n\n${code}`;
+          }
         }
         if (!code)
           throw new Error('The selected nodes do not produce a pattern.');

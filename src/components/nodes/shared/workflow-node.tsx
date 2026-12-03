@@ -41,18 +41,22 @@ function WorkflowNode({
         isPaused ? 'border-amber-500/70 ring-1 ring-amber-500/25' : undefined
       }
     >
-      <BaseHandle
-        position={Position.Left}
-        type="target"
-        aria-label="Patch input"
-        style={{ top: 28 }}
-      />
-      <BaseHandle
-        position={Position.Right}
-        type="source"
-        aria-label="Patch output"
-        style={{ top: 28 }}
-      />
+      {type !== 'hydra-source-node' && (
+        <BaseHandle
+          position={Position.Left}
+          type="target"
+          aria-label="Patch input"
+          style={{ top: 28 }}
+        />
+      )}
+      {type !== 'hydra-out-node' && (
+        <BaseHandle
+          position={Position.Right}
+          type="source"
+          aria-label="Patch output"
+          style={{ top: 28 }}
+        />
+      )}
       {(Array.isArray(data.argumentSlots)
         ? (data.argumentSlots as number[])
         : []
@@ -62,7 +66,11 @@ function WorkflowNode({
           id={`argument:${argument}`}
           position={Position.Left}
           type="target"
-          aria-label={`Modulation input ${argument + 1}`}
+          aria-label={
+            type === 'hydra-mod-node'
+              ? 'Texture input'
+              : `Modulation input ${argument + 1}`
+          }
           style={{ top: 70 + index * 28 }}
         />
       ))}

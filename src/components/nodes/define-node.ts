@@ -43,7 +43,7 @@ export type NodeDefinition = {
   menuHidden?: boolean;
   id: string;
   title: string;
-  category: 'Instruments' | 'Synths' | 'Audio Effects';
+  category: 'Instruments' | 'Synths' | 'Audio Effects' | 'Visuals';
   icon: keyof typeof iconMapping;
   order?: number;
   parameters: Parameters;

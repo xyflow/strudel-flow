@@ -62,7 +62,7 @@ export function generateOutput(
       soundSources.every((node) => node.data.state === 'paused');
 
     for (const node of ordered) {
-      if (node.type === 'note-node' || node.type === 'hydra-node') {
+      if (NON_AUDIO_NODE_TYPES.has(node.type) && node.type !== 'samples-node') {
         outputs.set(node.id, '');
         continue;
       }
