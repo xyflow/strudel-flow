@@ -1,8 +1,17 @@
 import { type StrudelCall, serializeLiteral } from './strudel-calls';
 import { scopeIdForGroup } from '@/components/nodes/effects/scope/scope';
+import {
+  chordCycleCount,
+  singleChordPattern,
+  type ChordData,
+} from '@/components/nodes/instruments/chord/chord';
 import { Edge } from '@xyflow/react';
 import { nodeDefinitions, type AppNode } from '@/components/nodes/registry';
-import { findConnectedComponents } from './graph-utils';
+import {
+  collectEffectiveEdges,
+  findConnectedComponents,
+  NON_AUDIO_NODE_TYPES,
+} from './graph-utils';
 import { orderPatternNodes } from './order-pattern-nodes';
 
 function isSoundSource(node: AppNode): boolean {
@@ -20,29 +29,49 @@ export function generateOutput(
   options: { clipboard?: boolean; fragment?: boolean; includeTempo?: boolean } = {},
 ): string {
   const nodesById = new Map(nodes.map((node) => [node.id, node]));
+  const effectiveEdges = collectEffectiveEdges(nodes, edges);
   const components = findConnectedComponents(nodes, edges);
   const finalPatterns: { pattern: string; paused: boolean; setup: string }[] = [];
+
+  const globalSamplesSetup = nodes
+    .filter((node) => node.type === 'samples-node')
+    .map((node) => {
+      const value = node.data.source ?? node.data.sampleMap;
+      if (!value) return '';
+      return `${options.clipboard ? '' : 'await '}samples(${serializeLiteral(value)});`;
+    })
+    .filter(Boolean);
 
   for (const componentNodeIds of components) {
     const componentNodes = componentNodeIds
       .map((id) => nodesById.get(id))
       .filter((node): node is AppNode => node !== undefined);
-    const ordered = orderPatternNodes(componentNodes, edges);
+    const ordered = orderPatternNodes(componentNodes, effectiveEdges);
     const ids = new Set(ordered.map((node) => node.id));
-    const internal = edges.filter(
+    const internal = effectiveEdges.filter(
       (edge) => ids.has(edge.source) && ids.has(edge.target),
     );
     const outputs = new Map<string, string>();
-    const allPaused = ordered
-      .filter(isSoundSource)
-      .every((node) => node.data.state === 'paused');
+    const chordSequences = new Map<
+      string,
+      { cycles: number; pattern: string }[]
+    >();
+    const soundSources = ordered.filter(isSoundSource);
+    const allPaused =
+      soundSources.length > 0 &&
+      soundSources.every((node) => node.data.state === 'paused');
+
     for (const node of ordered) {
+      if (node.type === 'note-node' || node.type === 'hydra-node') {
+        outputs.set(node.id, '');
+        continue;
+      }
       const incoming = internal.filter((edge) => edge.target === node.id);
       const audioInputs = incoming.filter(
         (edge) => !edge.targetHandle?.startsWith('argument:'),
       );
-      const bindings = incoming.filter(
-        (edge) => edge.targetHandle?.startsWith('argument:'),
+      const bindings = incoming.filter((edge) =>
+        edge.targetHandle?.startsWith('argument:'),
       );
       const inputs = audioInputs
         .map((edge) => outputs.get(edge.source))
@@ -50,11 +79,55 @@ export function generateOutput(
       const input =
         inputs.length > 1
           ? `stack(${inputs.join(', ')})`
-          : (inputs[0] ?? (options.fragment && nodeDefinitions[node.type]?.category === 'Audio Effects' ? '__flow_input__' : ''));
+          : (inputs[0] ??
+            (options.fragment &&
+            nodeDefinitions[node.type]?.category === 'Audio Effects'
+              ? '__flow_input__'
+              : ''));
+
+      if (node.type === 'stack-group-node') {
+        const groupMuted = !options.clipboard && node.data.state === 'paused';
+        outputs.set(node.id, groupMuted ? '' : input);
+        continue;
+      }
+
       const source = isSoundSource(node);
       const silent = source
         ? !options.clipboard && !allPaused && node.data.state === 'paused'
         : audioInputs.length > 0 && !inputs.length;
+
+      if (node.type === 'chord-node') {
+        const prevSeq =
+          audioInputs.length === 1
+            ? chordSequences.get(audioInputs[0].source)
+            : undefined;
+        const ownPattern = silent
+          ? ''
+          : singleChordPattern(node.data as ChordData);
+        const ownEntry = ownPattern
+          ? [{ cycles: chordCycleCount(node.data as ChordData), pattern: ownPattern }]
+          : [];
+        if (prevSeq) {
+          const combined = [...prevSeq, ...ownEntry];
+          chordSequences.set(node.id, combined);
+          outputs.set(
+            node.id,
+            combined.length === 0
+              ? ''
+              : combined.length === 1
+                ? combined[0].pattern
+                : `arrange(${combined
+                    .map((item) => `[${item.cycles}, ${item.pattern}]`)
+                    .join(', ')})`,
+          );
+          continue;
+        }
+        if (audioInputs.length === 0) {
+          chordSequences.set(node.id, ownEntry);
+          outputs.set(node.id, ownPattern);
+          continue;
+        }
+      }
       const data =
         bindings.length && Array.isArray(node.data.calls)
           ? {
@@ -84,7 +157,9 @@ export function generateOutput(
       );
     }
     const sinks = ordered.filter(
-      (node) => !internal.some((edge) => edge.source === node.id),
+      (node) =>
+        !NON_AUDIO_NODE_TYPES.has(node.type) &&
+        !internal.some((edge) => edge.source === node.id),
     );
     const patterns = sinks
       .map((node) => outputs.get(node.id))
@@ -95,13 +170,11 @@ export function generateOutput(
           ? patterns[0]!
           : `stack(${patterns.join(', ')})`;
       const setup = [
-        ...ordered
-          .filter((node) => node.type === 'samples-node')
-          .map((node) =>
-            `${options.clipboard ? '' : 'await '}samples(${serializeLiteral(node.data.source ?? node.data.sampleMap)});`,
-          ),
+        ...globalSamplesSetup,
         ...new Set(ordered.map((node) => String(node.data.setup ?? ''))),
-      ].filter(Boolean).join('\n');
+      ]
+        .filter(Boolean)
+        .join('\n');
       if (setup.trim() && !options.clipboard)
         pattern = `(await (async () => {\n${setup}\nreturn ${pattern};\n})())`;
       finalPatterns.push({ pattern, paused: allPaused, setup });
@@ -112,15 +185,24 @@ export function generateOutput(
 
   if (options.clipboard) {
     if (options.fragment) {
-      if (finalPatterns.length !== 1 || finalPatterns[0].setup ||
-          !finalPatterns[0].pattern.startsWith('__flow_input__.'))
+      if (
+        finalPatterns.length !== 1 ||
+        finalPatterns[0].setup ||
+        !finalPatterns[0].pattern.startsWith('__flow_input__.')
+      )
         throw new Error('Select one connected chain of effects to copy.');
       return finalPatterns[0].pattern.slice('__flow_input__'.length);
     }
-    const setup = [...new Set(finalPatterns.map((item) => item.setup).filter(Boolean))];
+    const setup = [
+      ...new Set(finalPatterns.map((item) => item.setup).filter(Boolean)),
+    ];
     const patterns = finalPatterns.map((item) => item.pattern);
-    const pattern = patterns.length === 1 ? patterns[0] : `stack(${patterns.join(', ')})`;
-    if (options.includeTempo) setup.unshift(`setcps(${(Number(cpm) || 120) / (60 * (Number(bpc) || 4))})`);
+    const pattern =
+      patterns.length === 1 ? patterns[0] : `stack(${patterns.join(', ')})`;
+    if (options.includeTempo)
+      setup.unshift(
+        `setcps(${(Number(cpm) || 120) / (60 * (Number(bpc) || 4))})`,
+      );
     return [...setup, pattern].join('\n');
   }
 

@@ -1,4 +1,6 @@
 import { defineNode } from '../define-node';
+import { SamplesControls } from './samples-controls';
+import { CodeControls } from './code-controls';
 
 export const programNodes = [
   defineNode({
@@ -12,54 +14,44 @@ export const programNodes = [
       sampleMap?: Record<string, string | string[]>;
     },
     generate: (_values, input) => input,
-    component: ({ values, onChange }) => (
-      <div className="flex w-80 flex-col gap-2 px-3 pb-3">
-        {!values.sampleMap ? (
-          <label className="text-xs">
-            Sample library
-            <input
-              aria-label="Sample library"
-              className="nodrag mt-1 w-full rounded border bg-background p-2"
-              value={values.source ?? ''}
-              onChange={(event) => onChange({ source: event.target.value })}
-            />
-          </label>
-        ) : (
-          Object.entries(values.sampleMap ?? {}).map(([name, urls]) => (
-            <label key={name} className="text-xs">
-              {name}
-              <textarea
-                aria-label={`Sample ${name}`}
-                className="nodrag mt-1 w-full rounded border bg-background p-2"
-                value={Array.isArray(urls) ? urls.join('\n') : urls}
-                onChange={(event) =>
-                  onChange({
-                    sampleMap: {
-                      ...values.sampleMap,
-                      [name]: Array.isArray(urls)
-                        ? event.target.value.split('\n')
-                        : event.target.value,
-                    },
-                  })
-                }
-              />
-            </label>
-          ))
-        )}
-      </div>
-    ),
+    component: SamplesControls,
   }),
   defineNode({
     id: 'expression-node',
-    title: 'Expression',
+    title: 'Code',
     category: 'Instruments',
     icon: 'Code',
-    parameters: {
-      expression: { control: 'text', label: 'Expression', default: 'silence' },
+    parameters: {},
+    defaults: { expression: '' } as { expression?: string },
+    generate: ({ expression }, input) => {
+      const code = (expression ?? '').trim();
+      if (!code) return input;
+      if (input) {
+        return code.startsWith('.') ? `${input}${code}` : `${input}.${code}`;
+      }
+      return `(${code})`;
     },
-    generate: ({ expression }) => `(${expression})`,
+    component: CodeControls,
   }),
-].map((definition) => ({
-  ...definition,
-  menuHidden: definition.id !== 'samples-node',
-}));
+  defineNode({
+    id: 'note-node',
+    title: 'Note',
+    category: 'Audio Effects',
+    icon: 'Code',
+    parameters: {},
+    defaults: { text: '' } as { text?: string },
+    generate: (_values, input) => input,
+    component: ({ values, onChange }) => (
+      <div className="nodrag w-60 px-3 pt-0.5 pb-3">
+        <textarea
+          aria-label="Note"
+          rows={3}
+          placeholder="Notes..."
+          value={values.text ?? ''}
+          onChange={(event) => onChange({ text: event.target.value })}
+          className="nodrag nopan w-full resize-y rounded-md border border-border/60 bg-muted/30 p-2 font-mono text-xs text-foreground outline-none placeholder:text-muted-foreground/60"
+        />
+      </div>
+    ),
+  }),
+];

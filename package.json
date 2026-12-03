@@ -19,8 +19,10 @@
     "@radix-ui/react-switch": "^1.2.2",
     "@strudel/web": "^1.2.3",
     "@xyflow/react": "^13.0.3",
+    "acorn": "8.15.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "hydra-synth": "^1.4.0",
     "lucide-react": "^0.456.0",
     "lz-string": "^1.5.0",
     "nanoid": "^5.0.9",
@@ -28,8 +30,7 @@
     "react-dom": "19.0.0",
     "tailwind-merge": "^3.3.1",
     "tailwindcss": "^4.1.10",
-    "zustand": "^5.0.1",
-    "acorn": "8.15.0"
+    "zustand": "^5.0.1"
   },
   "license": "MIT",
   "devDependencies": {

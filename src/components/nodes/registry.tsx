@@ -3,6 +3,7 @@ import type { NodeDefinition } from './define-node';
 import { simpleNode } from './simple-node';
 import type { SimpleNode } from '@/lib/strudel-calls';
 import { createDefinitionComponent } from './shared/definition-node';
+import { StackGroupNode } from './shared/stack-group-node';
 import type { XYPosition } from '@xyflow/react';
 import { nanoid } from 'nanoid';
 import type { AppNode, AppNodeType, WorkflowNodeData } from './types';
@@ -40,6 +41,20 @@ for (const [id, values, category] of [
   registered[id] = { ...simpleNode(id, values, category), menuHidden: true };
 }
 for (const definition of programNodes) registered[definition.id] = definition;
+
+registered['stack-group-node'] = {
+  id: 'stack-group-node',
+  title: 'Stack',
+  category: 'Instruments',
+  icon: 'Layers',
+  order: 50,
+  parameters: {},
+  defaults: {},
+  getValues: () => ({}),
+  updateValues: (_data, updates) => updates,
+  generatePattern: (_data, input) => input,
+};
+
 export const nodeDefinitions = Object.fromEntries(
   Object.entries(registered).sort(
     ([, a], [, b]) =>
@@ -50,7 +65,9 @@ export const nodeDefinitions = Object.fromEntries(
 export const nodeTypes = Object.fromEntries(
   Object.values(nodeDefinitions).map((definition) => [
     definition.id,
-    createDefinitionComponent(definition),
+    definition.id === 'stack-group-node'
+      ? StackGroupNode
+      : createDefinitionComponent(definition),
   ]),
 );
 
@@ -73,6 +90,9 @@ export function createNodeByType({
     id,
     type,
     position,
+    ...(type === 'stack-group-node'
+      ? { style: { width: 440, height: 280 } }
+      : {}),
     data: data ?? {
       ...defaults,
       title,

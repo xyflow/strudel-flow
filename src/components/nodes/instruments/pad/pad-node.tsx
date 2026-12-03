@@ -1,7 +1,6 @@
 import type { CustomControlsProps } from '../../define-node';
-import type { PadData } from './pad';
+import type { PadData, PadMode } from './pad';
 import { NOTES, DEFAULTS, createDefaultGrid } from './pad';
-import { createImportedPad, importedGridPattern } from './imported-notes';
 import { useState, useEffect } from 'react';
 import { getSchedulerNow } from '@/lib/strudel-clock';
 
@@ -15,13 +14,6 @@ export function PadNode({
   isMuted,
 }: CustomControlsProps<PadData>) {
   const [activeStep, setActiveStep] = useState(-1);
-  const pattern =
-    data.noteTemplate === undefined ? undefined : importedGridPattern(data);
-  const [draft, setDraft] = useState(pattern ?? '');
-  useEffect(() => {
-    setDraft(pattern ?? '');
-  }, [pattern]);
-
   const steps = data.steps || DEFAULTS.steps;
 
   useEffect(() => {
@@ -39,14 +31,16 @@ export function PadNode({
     return () => cancelAnimationFrame(rafId);
   }, [steps, isPlaying, isMuted]);
 
-  const mode = data.mode || DEFAULTS.mode;
+  const mode: PadMode = data.mode || DEFAULTS.mode;
+  const cycleRate = data.cycleRate ?? DEFAULTS.cycleRate;
   const octave = data.octave || DEFAULTS.octave;
   const selectedKey = data.selectedKey || DEFAULTS.selectedKey;
   const selectedScaleType =
     data.selectedScaleType || DEFAULTS.selectedScaleType;
-  const notes = data.noteRows ?? NOTES;
   const grid = data.grid || createDefaultGrid();
   const columnModifiers = data.columnModifiers || {};
+  const columnModes = data.columnModes || {};
+
   const handleToggleCell = (stepIdx: number, noteIdx: number) => {
     const nextGrid = grid.map((row) => [...row]);
     nextGrid[stepIdx][noteIdx] = !nextGrid[stepIdx][noteIdx];
@@ -63,23 +57,18 @@ export function PadNode({
     onChange({ columnModifiers: newColumnModifiers });
   };
 
+  const handleColumnModeSelect = (stepIdx: number, nextMode?: PadMode) => {
+    const next = { ...columnModes };
+    if (!nextMode) {
+      delete next[stepIdx];
+    } else {
+      next[stepIdx] = nextMode;
+    }
+    onChange({ columnModes: next });
+  };
+
   return (
     <div className="flex flex-col gap-2 p-3 bg-card text-card-foreground rounded-lg w-full max-w-full overflow-hidden">
-      {pattern !== undefined && (
-        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-          Pattern
-          <input
-            aria-label="Pad pattern"
-            className="nodrag nopan w-full rounded border bg-background px-2 py-1 font-mono text-foreground"
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            onBlur={() => {
-              if (draft !== pattern) onChange({ ...createImportedPad(draft), importedScale: false, columnModifiers: {} });
-            }}
-            onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }}
-          />
-        </label>
-      )}
       <div className="flex gap-1 w-full nodrag">
         {Array.from({ length: steps }, (_, stepIdx) => (
           <div key={stepIdx} className="flex flex-col gap-1 items-center">
@@ -88,7 +77,7 @@ export function PadNode({
                 stepIdx === activeStep ? 'bg-primary' : 'bg-card-foreground/20'
               }`}
             />
-            {notes.map((note, noteIdx) => {
+            {NOTES.map((note, noteIdx) => {
               const on = grid[stepIdx]?.[noteIdx] || false;
               return (
                 <button
@@ -105,6 +94,10 @@ export function PadNode({
               onModifierSelect={(modifier) =>
                 handleColumnModifierSelect(stepIdx, modifier)
               }
+              stepMode={columnModes[stepIdx]}
+              onStepModeSelect={(stepMode) =>
+                handleColumnModeSelect(stepIdx, stepMode)
+              }
             />
           </div>
         ))}
@@ -113,35 +106,19 @@ export function PadNode({
         <AccordionControls
           keyScaleOctaveProps={{
             selectedKey,
-            onKeyChange: (key) =>
-              onChange({
-                selectedKey: key,
-                ...(data.noteTemplate !== undefined
-                  ? { importedScale: true }
-                  : {}),
-              }),
+            onKeyChange: (key) => onChange({ selectedKey: key }),
             selectedScale: selectedScaleType,
-            onScaleChange: (scale) =>
-              onChange({
-                selectedScaleType: scale,
-                ...(data.noteTemplate !== undefined
-                  ? { importedScale: true }
-                  : {}),
-              }),
+            onScaleChange: (scale) => onChange({ selectedScaleType: scale }),
             octave,
-            onOctaveChange: (oct) =>
-              onChange({
-                octave: oct,
-                ...(data.noteTemplate !== undefined
-                  ? { importedScale: true }
-                  : {}),
-              }),
+            onOctaveChange: (oct) => onChange({ octave: oct }),
           }}
           padControlsProps={{
             steps,
             onStepsChange: (s) => onChange({ steps: s }),
             mode,
             onModeChange: (m) => onChange({ mode: m }),
+            cycleRate,
+            onCycleRateChange: (r) => onChange({ cycleRate: r }),
           }}
         />
       </div>

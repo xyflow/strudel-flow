@@ -2,6 +2,7 @@ import {
   expressionControls,
   numericPatternControls,
   replaceExpressionControl,
+  type ExpressionControl,
 } from '@/lib/expression-controls';
 import { DRUM_CATEGORIES, SYNTH_CATEGORIES, KEY_OPTIONS } from '@/data/sounds';
 import { parse } from 'acorn';
@@ -10,6 +11,7 @@ import { ParameterKnob } from './parameter-knob';
 import { callKnobRange } from '@/lib/call-knob';
 import { useEffect, useRef, useState } from 'react';
 import type { CallValue, StrudelCall } from '@/lib/strudel-calls';
+import { soundMap } from '@strudel/web';
 
 const displayValue = (value: CallValue) =>
   isExpressionValue(value)
@@ -88,7 +90,7 @@ function ValueInput({
           setError(true);
         }
       }}
-      className="nodrag nopan min-w-0 w-full rounded border border-input bg-background px-2 py-1.5 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive"
+      className="nodrag nopan min-w-0 w-full rounded-md border border-border/70 bg-muted/35 px-2 py-1 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive"
     />
   );
 }
@@ -118,6 +120,50 @@ function NumericValue({
   );
 }
 
+function TimingPill({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  onChange: (value: number) => void;
+}) {
+  const symbol =
+    label === 'Slow'
+      ? '/'
+      : label === 'Fast'
+        ? '*'
+        : label === 'Repeat'
+          ? '!'
+          : '@';
+  const step = Number.isInteger(value) ? 1 : 0.25;
+  return (
+    <div className="nodrag inline-flex h-8 items-center overflow-hidden rounded-md border border-border/70 bg-muted/40 font-mono text-xs">
+      <span className="px-2 text-[10px] text-muted-foreground">{symbol}</span>
+      <button
+        type="button"
+        aria-label={`Decrease ${label}`}
+        onClick={() => onChange(Math.max(0.25, Number((value - step).toFixed(4))))}
+        className="h-full px-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+      >
+        −
+      </button>
+      <span className="min-w-7 px-1 text-center tabular-nums text-foreground">
+        {Number(value.toFixed(3))}
+      </span>
+      <button
+        type="button"
+        aria-label={`Increase ${label}`}
+        onClick={() => onChange(Number((value + step).toFixed(4)))}
+        className="h-full px-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+      >
+        +
+      </button>
+    </div>
+  );
+}
+
 const soundOptions = [
   ...new Set([
     'sine',
@@ -142,13 +188,13 @@ function Options({
   onChange: (value: string) => void;
 }) {
   return (
-    <label className="flex min-w-0 flex-col gap-1 text-muted-foreground">
-      {label}
+    <label className="flex min-w-0 flex-col gap-1 text-[10px] text-muted-foreground">
+      <span className="uppercase tracking-wider">{label}</span>
       <select
         aria-label={label}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="nodrag nopan max-w-56 rounded border border-input bg-background px-2 py-1.5 text-foreground"
+        className="nodrag nopan h-8 max-w-44 rounded-md border border-border/70 bg-muted/40 px-2 text-xs text-foreground outline-none"
       >
         {[...new Set([value, ...options])].map((option) => (
           <option key={option} value={option}>
@@ -169,28 +215,17 @@ function BankControl({
 }) {
   const [banks, setBanks] = useState<string[]>([]);
   useEffect(() => {
-    let active = true;
-    let unsubscribe: (() => void) | undefined;
-    void import('@strudel/web')
-      .then(({ soundMap }) => {
-        if (!active) return;
-        unsubscribe = soundMap.subscribe((sounds) =>
-          setBanks(
-            [
-              ...new Set(
-                Object.keys(sounds)
-                  .filter((sound) => sound.includes('_'))
-                  .map((sound) => sound.slice(0, sound.indexOf('_'))),
-              ),
-            ].sort(),
+    return soundMap.subscribe((sounds) =>
+      setBanks(
+        [
+          ...new Set(
+            Object.keys(sounds)
+              .filter((sound) => sound.includes('_'))
+              .map((sound) => sound.slice(0, sound.indexOf('_'))),
           ),
-        );
-      })
-      .catch(() => setBanks([]));
-    return () => {
-      active = false;
-      unsubscribe?.();
-    };
+        ].sort(),
+      ),
+    );
   }, []);
   return (
     <Options label="Bank" value={value} options={banks} onChange={onChange} />
@@ -280,83 +315,107 @@ function ArgumentControl({
           : code,
         sound ? 'sampleIndex' : name,
       );
-  const sounds =
-    sound
-      ? [...code.matchAll(/[a-zA-Z_][\w-]*/g)]
-      : [];
+  const sounds = sound ? [...code.matchAll(/[a-zA-Z_][\w-]*/g)] : [];
   const structured = controls.length > 0 || sounds.length > 0;
   const update = (next: string) =>
     onChange(expression ? { expression: next } : next);
+
+  const isMaskToggle = (control: ExpressionControl) =>
+    name === 'mask' &&
+    control.kind === 'number' &&
+    control.name === name &&
+    [0, 1].includes(control.value);
+
+  const maskToggles = controls.filter(isMaskToggle);
+  const otherControls = controls.filter((c) => !isMaskToggle(c));
+
   return (
-    <div className="flex max-w-80 flex-col gap-3">
+    <div className="flex max-w-80 flex-col gap-2.5">
       {structured && (
-        <div className="flex flex-wrap items-end justify-center gap-3">
-          {sounds.map((sound, index) => (
-            <Options
-              key={`sound:${index}`}
-              label={sounds.length > 1 ? `Sound ${index + 1}` : 'Sound'}
-              value={sound[0]}
-              options={soundOptions}
-              onChange={(next) =>
-                update(
-                  code.slice(0, sound.index!) +
-                    next +
-                    code.slice(sound.index! + sound[0].length),
-                )
-              }
-            />
-          ))}
-          {controls.map((control, index) =>
-            control.kind === 'signal' ? (
-              <Options
-                key={index}
-                label={control.label}
-                value={control.value}
-                options={signals}
-                onChange={(next) =>
-                  update(replaceExpressionControl(code, control, next))
-                }
-              />
-            ) : name === 'mask' &&
-              control.name === name &&
-              [0, 1].includes(control.value) ? (
-              <button
-                key={index}
-                type="button"
-                aria-label={control.label}
-                aria-pressed={control.value === 1}
-                className="nodrag size-8 rounded border border-input bg-muted aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground"
-                onClick={() =>
-                  update(
-                    replaceExpressionControl(code, control, 1 - control.value),
-                  )
-                }
-              >
-                {index + 1}
-              </button>
-            ) : (
-              <NumericValue
-                key={`${index}:${control.name}`}
-                name={control.name}
-                label={control.label}
-                value={control.value}
-                onChange={(next) =>
-                  update(replaceExpressionControl(code, control, next))
-                }
-              />
-            ),
+        <div className="flex flex-col items-center gap-2.5">
+          {maskToggles.length > 0 && (
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
+              {maskToggles.map((control, index) => (
+                <button
+                  key={index}
+                  type="button"
+                  aria-label={control.label}
+                  aria-pressed={control.kind === 'number' && control.value === 1}
+                  className="nodrag size-8 rounded-md border border-border/70 bg-muted/50 font-mono text-xs transition-colors aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+                  onClick={() => {
+                    if (control.kind !== 'number') return;
+                    update(
+                      replaceExpressionControl(code, control, 1 - control.value),
+                    );
+                  }}
+                >
+                  {index + 1}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {(sounds.length > 0 || otherControls.length > 0) && (
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              {sounds.map((s, index) => (
+                <Options
+                  key={`sound:${index}`}
+                  label={sounds.length > 1 ? `Sound ${index + 1}` : 'Sound'}
+                  value={s[0]}
+                  options={soundOptions}
+                  onChange={(next) =>
+                    update(
+                      code.slice(0, s.index!) +
+                        next +
+                        code.slice(s.index! + s[0].length),
+                    )
+                  }
+                />
+              ))}
+              {otherControls.map((control, index) =>
+                control.kind === 'signal' ? (
+                  <Options
+                    key={index}
+                    label={control.label}
+                    value={control.value}
+                    options={signals}
+                    onChange={(next) =>
+                      update(replaceExpressionControl(code, control, next))
+                    }
+                  />
+                ) : control.name === 'patternTiming' ? (
+                  <TimingPill
+                    key={`${index}:${control.label}`}
+                    label={control.label}
+                    value={control.value}
+                    onChange={(next) =>
+                      update(replaceExpressionControl(code, control, next))
+                    }
+                  />
+                ) : (
+                  <NumericValue
+                    key={`${index}:${control.name}`}
+                    name={control.name}
+                    label={control.label}
+                    value={control.value}
+                    onChange={(next) =>
+                      update(replaceExpressionControl(code, control, next))
+                    }
+                  />
+                ),
+              )}
+            </div>
           )}
         </div>
       )}
       {!structured && (
-        <label className="flex w-56 items-center gap-2">
-          <span className="text-muted-foreground">{label}:</span>
+        <div className="flex w-52 items-center gap-2">
           <ValueInput
             label={`${label} value`}
             value={value}
             onChange={onChange}
           />
-        </label>
+        </div>
       )}
     </div>
   );
@@ -371,51 +430,51 @@ export function CallControls({
   calls: StrudelCall[];
   onChange: (calls: StrudelCall[]) => void;
 }) {
+  const visibleItems = calls.flatMap((call, index) => {
+    if (call.args.length === 0) {
+      return [
+        <span
+          key={index}
+          className="rounded border border-border/60 bg-muted/40 px-2 py-1 text-[11px] text-muted-foreground"
+        >
+          {call.name}()
+        </span>,
+      ];
+    }
+    return call.args.flatMap((value, argument) => {
+      if (calls.length === 1 && boundArguments.includes(argument)) return [];
+      const label = `${call.name}${call.args.length > 1 ? ` ${argument + 1}` : ''}`;
+      const update = (next: CallValue) =>
+        onChange(
+          calls.map((item, i) =>
+            i === index
+              ? {
+                  ...item,
+                  enabled: true,
+                  args: item.args.map((arg, j) =>
+                    j === argument ? next : arg,
+                  ),
+                }
+              : item,
+          ),
+        );
+      return [
+        <ArgumentControl
+          key={`${index}:${argument}`}
+          name={call.name}
+          label={label}
+          value={value}
+          onChange={update}
+        />,
+      ];
+    });
+  });
+
+  if (visibleItems.length === 0) return null;
+
   return (
-    <div className="flex max-w-96 flex-wrap justify-center gap-4 px-4 pt-1 pb-4 font-mono text-xs">
-      {calls.map((call, index) =>
-        call.args.length === 0 ? (
-          <span key={index} className="text-muted-foreground">
-            {call.name}()
-          </span>
-        ) : (
-          call.args.map((value, argument) => {
-            if (boundArguments.includes(argument))
-              return (
-                <span
-                  key={`${index}:${argument}`}
-                  className="text-muted-foreground"
-                >
-                  Connected input
-                </span>
-              );
-            const label = `${call.name}${call.args.length > 1 ? ` ${argument + 1}` : ''}`;
-            const update = (next: CallValue) =>
-              onChange(
-                calls.map((item, i) =>
-                  i === index
-                    ? {
-                        ...item,
-                        enabled: true,
-                        args: item.args.map((arg, j) =>
-                          j === argument ? next : arg,
-                        ),
-                      }
-                    : item,
-                ),
-              );
-            return (
-              <ArgumentControl
-                key={`${index}:${argument}`}
-                name={call.name}
-                label={label}
-                value={value}
-                onChange={update}
-              />
-            );
-          })
-        ),
-      )}
+    <div className="flex max-w-96 flex-wrap items-center justify-center gap-4 px-3 pt-1 pb-3.5 font-mono text-xs">
+      {visibleItems}
     </div>
   );
 }

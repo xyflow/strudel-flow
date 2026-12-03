@@ -225,6 +225,11 @@ body,
   }
 }
 
+.reactflow-wrapper[data-hydra-active='true'] .react-flow {
+  --xy-background-color: transparent !important;
+  background-color: transparent !important;
+}
+
 :root {
   @variant dark {
     --patch-border: color-mix(

@@ -4,7 +4,10 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover';
+
 export type CellState = { type: 'off' } | { type: 'modifier'; value: string };
+export type StepGroupMode = 'arp' | 'chord' | 'alt';
+
 const DEFAULT_MODIFIER_GROUPS = {
   Replicate: [
     { value: '!2', label: '!2' },
@@ -28,33 +31,44 @@ const DEFAULT_MODIFIER_GROUPS = {
   ],
 };
 
+const GROUP_MODE_LABELS: Record<StepGroupMode, string> = {
+  arp: '[ ]',
+  chord: '[,]',
+  alt: '< >',
+};
+
 interface ModifierDropdownProps {
   currentState: CellState;
   onModifierSelect: (modifier: CellState) => void;
   modifierGroups?: Record<string, { value: string; label: string }[]>;
+  stepMode?: StepGroupMode;
+  onStepModeSelect?: (mode?: StepGroupMode) => void;
 }
 
 export function ModifierDropdown({
   currentState,
   onModifierSelect,
   modifierGroups,
+  stepMode,
+  onStepModeSelect,
 }: ModifierDropdownProps) {
   const [isOpen, setIsOpen] = useState(false);
 
-  const displayText =
-    currentState.type === 'modifier' ? currentState.value : '○';
+  const modText =
+    currentState.type === 'modifier' ? currentState.value : '';
+  const modeText = stepMode ? GROUP_MODE_LABELS[stepMode] : '';
+  const displayText = [modeText, modText].filter(Boolean).join('') || '○';
+  const active = currentState.type === 'modifier' || Boolean(stepMode);
 
   return (
     <Popover open={isOpen} onOpenChange={setIsOpen}>
       <PopoverTrigger asChild>
         <button
           aria-label={
-            currentState.type === 'off'
-              ? 'Step variation'
-              : `Step variation ${currentState.value}`
+            active ? `Step variation ${displayText}` : 'Step variation'
           }
           className={`w-12 h-6 transition-colors duration-150 rounded-lg text-[10px] font-mono select-none ${
-            currentState.type === 'off'
+            !active
               ? 'text-muted-foreground/50 hover:bg-muted hover:text-foreground'
               : 'bg-primary/15 text-primary'
           }`}
@@ -64,6 +78,33 @@ export function ModifierDropdown({
       </PopoverTrigger>
       <PopoverContent className="w-40 p-2" align="start">
         <div className="space-y-1">
+          {onStepModeSelect && (
+            <div className="pb-1.5">
+              <div className="mb-1 px-2 text-xs font-medium text-muted-foreground">
+                Group
+              </div>
+              <div className="grid grid-cols-3 gap-1">
+                {(['arp', 'chord', 'alt'] as const).map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    className={`rounded px-1.5 py-1 font-mono text-[11px] hover:bg-muted ${
+                      stepMode === option
+                        ? 'bg-primary/15 font-semibold text-primary'
+                        : 'text-muted-foreground'
+                    }`}
+                    onClick={() => {
+                      onStepModeSelect(stepMode === option ? undefined : option);
+                      setIsOpen(false);
+                    }}
+                  >
+                    {GROUP_MODE_LABELS[option]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           <button
             className={`w-full text-left px-2 py-1 text-xs rounded hover:bg-muted ${
               currentState.type === 'off' ? 'bg-muted font-medium' : ''

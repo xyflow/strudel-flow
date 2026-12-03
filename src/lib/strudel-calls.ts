@@ -58,6 +58,13 @@ function literal(expression: Expression): CallValue {
       return value;
   }
   if (
+    expression.type === 'TemplateLiteral' &&
+    expression.expressions.length === 0 &&
+    expression.quasis.length === 1
+  ) {
+    return expression.quasis[0].value.cooked ?? expression.quasis[0].value.raw;
+  }
+  if (
     expression.type === 'UnaryExpression' &&
     (expression.operator === '-' || expression.operator === '+') &&
     expression.argument.type === 'Literal' &&

@@ -1,214 +1,174 @@
 import type { CustomControlsProps } from '../../define-node';
-import type { ChordData } from './chord';
+import type { ChordData, PitchedChordBar } from './chord';
 import {
   chordProgression,
-  chordNotes,
   chordLabels,
-  PRESETS,
   DEFAULTS,
+  detectChordName,
+  transposeBar,
 } from './chord';
-import { useRef, useState } from 'react';
-import { AccordionControls } from '@/components/nodes/shared/accordion-controls';
-function NoteShape({ notes }: { notes: number[] }) {
-  return (
-    <svg viewBox="0 0 48 40" className="h-10 w-full" aria-hidden="true">
-      {[0, 1, 2, 3, 4].map((line) => (
-        <path
-          key={line}
-          d={`M4 ${6 + line * 7}H44`}
-          stroke="currentColor"
-          opacity=".12"
-        />
-      ))}
-      {notes.map((note, index) => (
-        <rect
-          key={index}
-          x={5 + (index * 28) / Math.max(1, notes.length - 1)}
-          y={32 - (note / Math.max(13, ...notes)) * 26}
-          width="15"
-          height="4"
-          rx="2"
-          className="fill-primary"
-        />
-      ))}
-    </svg>
-  );
-}
-function ChordEditor({
-  notes,
-  noteSlots,
-  noteName,
-  noteLabel,
+import { useState } from 'react';
+import { Plus, X } from 'lucide-react';
+import { KEY_OPTIONS } from '@/data/sounds';
+import { cn } from '@/lib/utils';
+
+function PitchedChordControls({
+  bars,
   onChange,
 }: {
-  notes: number[];
-  noteSlots: number;
-  noteName: (note: number) => string;
-  noteLabel: (note: number) => string;
-  onChange: (notes: number[]) => void;
+  bars: PitchedChordBar[];
+  onChange: (bars: PitchedChordBar[]) => void;
 }) {
-  const [dragPreview, setDragPreview] = useState<{
-    from: number;
-    target: number;
-    position: number;
-  } | null>(null);
-  const drag = useRef<{
-    pointer: number;
-    startX: number;
-    degree: number;
-    target: number;
-    moved: boolean;
-    notes: number[];
-    slots: number;
-  } | null>(null);
-  const toggleNote = (note: number) =>
-    onChange(
-      notes.includes(note)
-        ? notes.filter((value) => value !== note)
-        : [...notes, note].sort((a, b) => a - b),
-    );
-  const moveNote = (notes: number[], from: number, to: number) =>
-    [...new Set([...notes.filter((note) => note !== from), to])].sort(
-      (a, b) => a - b,
-    );
+  const [selectedBar, setSelectedBar] = useState(0);
+  const activeBar = Math.min(selectedBar, Math.max(0, bars.length - 1));
+  const currentBar = bars[activeBar] ?? [];
 
-  const cancelDrag = () => {
-    drag.current = null;
-    setDragPreview(null);
+  const updateBar = (index: number, next: PitchedChordBar) =>
+    onChange(bars.map((bar, i) => (i === index ? next : bar)));
+
+  const removeBar = (index: number) => {
+    if (bars.length <= 1) return;
+    const next = bars.filter((_, i) => i !== index);
+    onChange(next);
+    setSelectedBar(Math.min(activeBar, next.length - 1));
   };
+
+  const addBar = () => {
+    if (bars.length >= 16) return;
+    const clone = currentBar.map((c) => ({ ...c, notes: [...c.notes] }));
+    onChange([...bars, clone.length ? clone : [{ notes: ['c4', 'e4', 'g4'] }]]);
+    setSelectedBar(bars.length);
+  };
+
   return (
-    <div className="overflow-hidden rounded-xl border bg-muted/25 p-3">
+    <div className="nodrag flex w-72 flex-col gap-2.5 px-3 pt-0.5 pb-3">
       <div
+        className="grid grid-cols-4 gap-1.5"
         role="group"
-        aria-label="Edit chord notes"
-        className="nodrag nopan relative grid h-28 touch-none select-none gap-px"
-        style={{ gridTemplateColumns: `repeat(${noteSlots}, minmax(0, 1fr))` }}
-        onPointerDown={(event) => {
-          if (!event.isPrimary || event.button !== 0) return;
-          const button = (
-            event.target as HTMLElement
-          ).closest<HTMLButtonElement>('button[data-degree]');
-          if (!button) return;
-          event.preventDefault();
-          button.focus();
-          const degree = Number(button.dataset.degree);
-          drag.current = {
-            pointer: event.pointerId,
-            startX: event.clientX,
-            degree,
-            target: degree,
-            moved: false,
-            notes: [...notes],
-            slots: noteSlots,
-          };
-          event.currentTarget.setPointerCapture(event.pointerId);
-        }}
-        onPointerMove={(event) => {
-          const current = drag.current;
-          if (!current || current.pointer !== event.pointerId) return;
-          if (!current.moved && Math.abs(event.clientX - current.startX) < 4)
-            return;
-          current.moved = true;
-          const bounds = event.currentTarget.getBoundingClientRect();
-          const position = Math.max(
-            0,
-            Math.min(
-              current.slots - 1,
-              current.degree +
-                ((event.clientX - current.startX) / bounds.width) *
-                  current.slots,
-            ),
-          );
-          current.target = Math.round(position);
-          setDragPreview({
-            from: current.degree,
-            target: current.target,
-            position: ((position + 0.5) / current.slots) * 100,
-          });
-        }}
-        onPointerUp={(event) => {
-          const current = drag.current;
-          if (!current || current.pointer !== event.pointerId) return;
-          drag.current = null;
-          setDragPreview(null);
-          if (current.moved)
-            onChange(moveNote(current.notes, current.degree, current.target));
-          else toggleNote(current.degree);
-          event.currentTarget.releasePointerCapture(event.pointerId);
-        }}
-        onPointerCancel={cancelDrag}
-        onLostPointerCapture={cancelDrag}
+        aria-label="Chord bars"
       >
-        {Array.from({ length: noteSlots }, (_, note) => {
-          const selected = notes.includes(note);
+        {bars.map((bar, index) => {
+          const active = activeBar === index;
+          const names = bar.map((chord) => detectChordName(chord.notes));
           return (
-            <button
-              key={note}
-              data-degree={note}
-              aria-label={`Scale degree ${note}: ${noteLabel(note)}`}
-              aria-pressed={selected}
-              title={`${note}: ${noteName(note)} · Click to ${selected ? 'remove' : 'add'}${selected ? ', drag to move' : ''}`}
-              onClick={(event) => {
-                if (event.detail === 0) toggleNote(note);
-              }}
-              onKeyDown={(event) => {
-                if (
-                  !notes.includes(note) ||
-                  !['ArrowLeft', 'ArrowRight'].includes(event.key)
-                )
-                  return;
-                event.preventDefault();
-                const target = Math.max(
-                  0,
-                  Math.min(
-                    noteSlots - 1,
-                    note + (event.key === 'ArrowRight' ? 1 : -1),
-                  ),
-                );
-                onChange(moveNote(notes, note, target));
-                event.currentTarget.parentElement
-                  ?.querySelector<HTMLButtonElement>(
-                    `[data-degree="${target}"]`,
-                  )
-                  ?.focus();
-              }}
-              className="group flex min-w-0 flex-col items-center justify-end gap-1 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              style={{
-                cursor: dragPreview
-                  ? 'grabbing'
-                  : selected
-                    ? 'grab'
-                    : 'pointer',
-              }}
-            >
-              <span className="text-[9px] tabular-nums text-muted-foreground">
-                {note}
-              </span>
-              <span
-                className="relative flex h-16 w-full items-end justify-center rounded-sm bg-foreground/[.035] transition-colors group-hover:bg-foreground/10 data-[drop-target]:bg-primary/15"
-                data-drop-target={dragPreview?.target === note || undefined}
-              >
-                {selected && dragPreview?.from !== note && (
-                  <span className="relative h-14 w-2.5 rounded-full bg-primary shadow-sm">
-                    <span className="absolute top-2 left-1/2 size-1 -translate-x-1/2 rounded-full bg-primary-foreground/80" />
-                  </span>
+            <div key={index} className="group relative">
+              <button
+                type="button"
+                aria-label={`Bar ${index + 1}: ${names.join(' ')}`}
+                aria-pressed={active}
+                onClick={() => setSelectedBar(index)}
+                className={cn(
+                  'flex min-h-12 w-full flex-col items-center justify-center rounded-md border px-1 py-1 font-mono transition-colors',
+                  active
+                    ? 'border-primary/60 bg-primary/12 text-foreground ring-1 ring-primary/25'
+                    : 'border-border/70 bg-muted/35 text-muted-foreground hover:bg-muted/70 hover:text-foreground',
                 )}
-              </span>
-              <span className="text-[8px] text-muted-foreground">
-                {noteName(note)}
-              </span>
-            </button>
+              >
+                {names.slice(0, 2).map((name, i) => (
+                  <span
+                    key={i}
+                    className={cn(
+                      'w-full truncate text-center leading-tight',
+                      i === 0
+                        ? 'text-[11px] font-semibold text-foreground'
+                        : 'text-[10px] text-muted-foreground',
+                    )}
+                  >
+                    {name}
+                    {i === 1 && names.length > 2 ? '…' : ''}
+                  </span>
+                ))}
+              </button>
+              {bars.length > 1 && (
+                <button
+                  type="button"
+                  aria-label={`Remove bar ${index + 1}`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    removeBar(index);
+                  }}
+                  className="absolute -top-1.5 -right-1.5 hidden size-4 items-center justify-center rounded-full border border-border bg-card text-muted-foreground hover:text-foreground group-hover:flex"
+                >
+                  <X className="size-2.5" />
+                </button>
+              )}
+            </div>
           );
         })}
-        {dragPreview && (
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute bottom-4 z-10 h-14 w-2.5 -translate-x-1/2 -translate-y-1 scale-110 rounded-full bg-primary shadow-lg ring-2 ring-primary-foreground/25"
-            style={{ left: `${dragPreview.position}%`, willChange: 'left' }}
+        {bars.length < 16 && (
+          <button
+            type="button"
+            aria-label="Add bar"
+            onClick={addBar}
+            className="flex min-h-12 items-center justify-center rounded-md border border-dashed border-border/70 text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
           >
-            <span className="absolute top-2 left-1/2 size-1 -translate-x-1/2 rounded-full bg-primary-foreground/90" />
-          </span>
+            <Plus className="size-3.5" />
+          </button>
         )}
+      </div>
+
+      {currentBar.length > 0 && (
+        <div className="flex flex-col gap-1.5 font-mono text-[11px]">
+          {currentBar.map((chord, idx) => (
+            <div
+              key={idx}
+              className="flex items-center gap-1.5 rounded-md border border-border/60 bg-muted/30 px-2 py-1"
+            >
+              <span className="min-w-11 font-semibold text-foreground">
+                {detectChordName(chord.notes)}
+              </span>
+              <input
+                aria-label={`Bar ${activeBar + 1} chord ${idx + 1} notes`}
+                value={chord.notes.join(',')}
+                onChange={(event) => {
+                  const notes = event.target.value
+                    .split(',')
+                    .map((n) => n.trim())
+                    .filter(Boolean);
+                  if (!notes.length) return;
+                  updateBar(
+                    activeBar,
+                    currentBar.map((c, i) =>
+                      i === idx ? { ...c, notes } : c,
+                    ),
+                  );
+                }}
+                className="nodrag nopan min-w-0 flex-1 bg-transparent text-[10px] text-muted-foreground outline-none focus:text-foreground"
+              />
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="flex items-center justify-between gap-1.5 font-mono text-[11px]">
+        <button
+          type="button"
+          onClick={() => updateBar(activeBar, transposeBar(currentBar, -1))}
+          className="h-7 flex-1 rounded border border-border/70 bg-muted/40 px-2 text-foreground hover:bg-muted"
+        >
+          −1 st
+        </button>
+        <button
+          type="button"
+          onClick={() => updateBar(activeBar, transposeBar(currentBar, 1))}
+          className="h-7 flex-1 rounded border border-border/70 bg-muted/40 px-2 text-foreground hover:bg-muted"
+        >
+          +1 st
+        </button>
+        <button
+          type="button"
+          onClick={() => onChange(bars.map((bar) => transposeBar(bar, -1)))}
+          className="h-7 rounded border border-border/70 bg-muted/40 px-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+        >
+          All −
+        </button>
+        <button
+          type="button"
+          onClick={() => onChange(bars.map((bar) => transposeBar(bar, 1)))}
+          className="h-7 rounded border border-border/70 bg-muted/40 px-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+        >
+          All +
+        </button>
       </div>
     </div>
   );
@@ -219,135 +179,183 @@ export function ChordNode({
   onChange,
 }: CustomControlsProps<ChordData>) {
   const [selectedStep, setSelectedStep] = useState(0);
+
+  if (data.chordBars?.length) {
+    return (
+      <PitchedChordControls
+        bars={data.chordBars}
+        onChange={(chordBars) => onChange({ chordBars })}
+      />
+    );
+  }
+
   const steps = chordProgression(data);
   const activeStep = Math.min(selectedStep, Math.max(0, steps.length - 1));
-  const { scaleType, degrees, noteName, noteLabel, chordName } =
-    chordLabels(data);
-  const manual = data.chordNotes !== undefined;
-  const chords = chordNotes(data);
-  const tones = chords[activeStep] ?? [];
-  const noteSlots = Math.max(
-    14,
-    Math.ceil((Math.max(0, ...chords.flat()) + 1) / 7) * 7,
-  );
-  const changeSteps = (next: number[]) =>
+  const { scaleType, degrees, chordName } = chordLabels(data);
+  const selectedKey = data.selectedKey ?? DEFAULTS.selectedKey;
+  const octave = data.octave ?? DEFAULTS.octave;
+  const complexity = data.chordComplexity ?? 'triad';
+
+  const setSteps = (next: number[]) =>
     onChange({ chordProgression: next, chordNotes: undefined });
-  const changeNotes = (next: number[][]) => onChange({ chordNotes: next });
-  const editChord = (next: number[]) =>
-    changeNotes(
-      chords.length
-        ? chords.map((chord, index) => (index === activeStep ? next : chord))
-        : [next],
+
+  const setStepDegree = (degree: number) => {
+    const next = steps.map((value, index) =>
+      index === activeStep ? degree : value,
     );
+    setSteps(next);
+  };
+
+  const addStep = () => {
+    if (steps.length >= 8) return;
+    const next = [...steps, steps[steps.length - 1] ?? 0];
+    setSteps(next);
+    setSelectedStep(next.length - 1);
+  };
+
+  const removeStep = (index: number) => {
+    if (steps.length <= 1) return;
+    const next = steps.filter((_, i) => i !== index);
+    setSteps(next);
+    setSelectedStep(Math.min(activeStep, next.length - 1));
+  };
 
   return (
-    <div className="flex w-80 flex-col gap-3 px-4 pt-1 pb-3">
-      <ChordEditor
-        key={activeStep}
-        notes={tones}
-        noteSlots={noteSlots}
-        noteName={noteName}
-        noteLabel={noteLabel}
-        onChange={editChord}
-      />
-      <div className="flex gap-1.5" aria-label="Progression presets">
-        {PRESETS.map((preset) => (
-          <button
-            key={preset.label}
-            onClick={() => {
-              changeSteps(preset.steps);
-              setSelectedStep(0);
-            }}
-            className="nodrag flex-1 rounded-lg border px-2 py-2 text-[10px] transition-colors hover:bg-accent"
-          >
-            <svg
-              viewBox="0 0 72 22"
-              className="mb-1 h-5 w-full"
-              aria-hidden="true"
-            >
-              <polyline
-                points={preset.steps
-                  .map(
-                    (degree, index) => `${9 + index * 18},${18 - degree * 2}`,
-                  )
-                  .join(' ')}
-                fill="none"
-                stroke="currentColor"
-                opacity=".25"
-                strokeWidth="2"
-              />
-              {preset.steps.map((degree, index) => (
-                <circle
-                  key={index}
-                  cx={9 + index * 18}
-                  cy={18 - degree * 2}
-                  r="3"
-                  className="fill-primary"
-                />
-              ))}
-            </svg>
-            {preset.label}
-          </button>
-        ))}
-      </div>
+    <div className="nodrag flex w-68 flex-col gap-2.5 px-3 pt-0.5 pb-3">
       <div
-        className="flex flex-wrap gap-1.5"
+        className="grid grid-cols-4 gap-1.5"
         role="group"
         aria-label="Chord progression"
       >
-        {steps.map((degree, index) => (
+        {steps.map((degree, index) => {
+          const active = activeStep === index;
+          return (
+            <div key={index} className="group relative">
+              <button
+                type="button"
+                aria-label={`Chord step ${index + 1}: ${chordName(degree)}`}
+                aria-pressed={active}
+                onClick={() => setSelectedStep(index)}
+                className={cn(
+                  'flex h-12 w-full flex-col items-center justify-center rounded-md border font-mono transition-colors',
+                  active
+                    ? 'border-primary/60 bg-primary/12 text-foreground ring-1 ring-primary/25'
+                    : 'border-border/70 bg-muted/35 text-muted-foreground hover:bg-muted/70 hover:text-foreground',
+                )}
+              >
+                <span className="text-[9px] opacity-65">
+                  {degrees[degree] ?? degree + 1}
+                </span>
+                <span className="text-xs font-semibold text-foreground">
+                  {chordName(degree)}
+                </span>
+              </button>
+              {steps.length > 1 && (
+                <button
+                  type="button"
+                  aria-label={`Remove step ${index + 1}`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    removeStep(index);
+                  }}
+                  className="absolute -top-1.5 -right-1.5 hidden size-4 items-center justify-center rounded-full border border-border bg-card text-muted-foreground hover:text-foreground group-hover:flex"
+                >
+                  <X className="size-2.5" />
+                </button>
+              )}
+            </div>
+          );
+        })}
+        {steps.length < 8 && (
           <button
-            key={index}
-            aria-label={`Chord step ${index + 1}: ${manual ? (chords[index].length ? chords[index].join(', ') : 'rest') : degrees[degree]}`}
-            aria-pressed={activeStep === index}
-            onClick={() => setSelectedStep(index)}
-            className="nodrag w-[calc((100%-1.125rem)/4)] rounded-lg border p-2 text-left transition-colors hover:bg-accent aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:ring-1 aria-pressed:ring-primary aria-pressed:ring-inset"
+            type="button"
+            aria-label="Add chord step"
+            onClick={addStep}
+            className="flex h-12 items-center justify-center rounded-md border border-dashed border-border/70 text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
           >
-            <span className="flex justify-between text-[9px] text-muted-foreground">
-              <span>{index + 1}</span>
-              <span>{manual ? 'n' : degrees[degree]}</span>
-            </span>
-            <NoteShape notes={chords[index]} />
-            <span className="block text-center break-words text-xs font-semibold">
-              {manual
-                ? chords[index].length
-                  ? chords[index].join('·')
-                  : 'Rest'
-                : chordName(degree)}
-            </span>
+            <Plus className="size-3.5" />
           </button>
-        ))}
+        )}
       </div>
-      <div className="flex items-center gap-2">
-        <button
-          aria-label="Add chord step"
-          disabled={steps.length >= 16}
-          onClick={() => {
-            changeNotes([
-              ...chords,
-              [...(chords[chords.length - 1] ?? [0, 2, 4])],
-            ]);
-            setSelectedStep(steps.length);
-          }}
-          className="nodrag min-h-9 flex-1 rounded-lg border border-dashed text-lg text-muted-foreground hover:bg-accent disabled:opacity-40"
+
+      <div
+        className="grid grid-cols-7 gap-1"
+        role="group"
+        aria-label="Chord degree"
+      >
+        {degrees.map((_, degree) => {
+          const active = steps[activeStep] === degree;
+          return (
+            <button
+              key={degree}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setStepDegree(degree)}
+              className={cn(
+                'h-8 rounded border font-mono text-[10px] font-medium transition-colors',
+                active
+                  ? 'border-primary bg-primary text-primary-foreground'
+                  : 'border-border/60 bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground',
+              )}
+            >
+              {chordName(degree)}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="flex items-center gap-1.5 font-mono text-[11px]">
+        <select
+          aria-label="Key"
+          value={selectedKey}
+          onChange={(event) => onChange({ selectedKey: event.target.value })}
+          className="nodrag nopan h-7 flex-1 rounded border border-border/70 bg-muted/40 px-1.5 text-foreground outline-none"
         >
-          +
+          {KEY_OPTIONS.map((key) => (
+            <option key={key.value} value={key.value}>
+              {key.label}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          aria-label="Toggle scale"
+          onClick={() =>
+            onChange({ scaleType: scaleType === 'major' ? 'minor' : 'major' })
+          }
+          className="h-7 rounded border border-border/70 bg-muted/40 px-2 text-foreground hover:bg-muted"
+        >
+          {scaleType === 'major' ? 'Maj' : 'Min'}
         </button>
+        <select
+          aria-label="Voicing"
+          value={complexity}
+          onChange={(event) =>
+            onChange({
+              chordComplexity: event.target
+                .value as ChordData['chordComplexity'],
+              chordNotes: undefined,
+            })
+          }
+          className="nodrag nopan h-7 rounded border border-border/70 bg-muted/40 px-1.5 text-foreground outline-none"
+        >
+          <option value="triad">3rd</option>
+          <option value="seventh">7th</option>
+          <option value="ninth">9th</option>
+        </select>
+        <select
+          aria-label="Octave"
+          value={octave}
+          onChange={(event) => onChange({ octave: Number(event.target.value) })}
+          className="nodrag nopan h-7 w-12 rounded border border-border/70 bg-muted/40 px-1 text-center text-foreground outline-none"
+        >
+          {[2, 3, 4, 5, 6].map((oct) => (
+            <option key={oct} value={oct}>
+              {oct}
+            </option>
+          ))}
+        </select>
       </div>
-      <AccordionControls
-        keyScaleOctaveProps={{
-          selectedKey: data.selectedKey ?? DEFAULTS.selectedKey,
-          onKeyChange: (selectedKey) => onChange({ selectedKey }),
-          selectedScale: scaleType,
-          onScaleChange: (scale) => {
-            if (scale === 'major' || scale === 'minor')
-              onChange({ scaleType: scale });
-          },
-          octave: data.octave ?? DEFAULTS.octave,
-          onOctaveChange: (octave) => onChange({ octave }),
-          allowedScales: ['major', 'minor'],
-        }}
-      />
     </div>
   );
 }

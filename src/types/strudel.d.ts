@@ -34,3 +34,21 @@ declare module '@strudel/web' {
     },
   ): void;
 }
+
+declare module 'hydra-synth' {
+  export interface HydraOptions {
+    canvas?: HTMLCanvasElement;
+    width?: number;
+    height?: number;
+    makeGlobal?: boolean;
+    autoLoop?: boolean;
+    detectAudio?: boolean;
+    enableStreamCapture?: boolean;
+  }
+  export default class Hydra {
+    constructor(options?: HydraOptions);
+    synth: Record<string, unknown>;
+    setResolution(width: number, height: number): void;
+    hush(): void;
+  }
+}

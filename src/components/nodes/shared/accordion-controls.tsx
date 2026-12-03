@@ -29,8 +29,10 @@ interface KeyScaleOctaveControlsProps {
 interface PadControlsProps {
   steps: number;
   onStepsChange: (steps: number) => void;
-  mode: 'arp' | 'chord';
-  onModeChange: (mode: 'arp' | 'chord') => void;
+  mode: 'arp' | 'chord' | 'alt';
+  onModeChange: (mode: 'arp' | 'chord' | 'alt') => void;
+  cycleRate?: string;
+  onCycleRateChange?: (rate: string) => void;
 }
 
 const fieldLabel = 'text-[11px] font-medium text-muted-foreground';
@@ -108,6 +110,8 @@ function PadControls({
   onStepsChange,
   mode,
   onModeChange,
+  cycleRate = '',
+  onCycleRateChange,
 }: PadControlsProps) {
   return (
     <div className="space-y-3">
@@ -128,20 +132,48 @@ function PadControls({
             aria-label="Pad mode"
             className="flex h-10 gap-1 rounded-md border border-border bg-background/60 p-1"
           >
-            {(['arp', 'chord'] as const).map((option) => (
+            {(['arp', 'chord', 'alt'] as const).map((option) => (
               <button
                 key={option}
                 type="button"
                 aria-pressed={mode === option}
                 onClick={() => onModeChange(option)}
-                className="nodrag flex-1 rounded-sm px-3 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground aria-pressed:bg-primary/15 aria-pressed:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                className="nodrag flex-1 rounded-sm px-2 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground aria-pressed:bg-primary/15 aria-pressed:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
               >
-                {option === 'arp' ? 'Arp' : 'Chord'}
+                {option === 'arp' ? 'Arp' : option === 'chord' ? 'Chord' : 'Alt'}
               </button>
             ))}
           </div>
         </div>
       </div>
+      {onCycleRateChange && (
+        <div className="space-y-1.5">
+          <div className={fieldLabel}>Rate</div>
+          <div
+            role="group"
+            aria-label="Cycle rate"
+            className="flex h-9 gap-1 rounded-md border border-border bg-background/60 p-1 font-mono"
+          >
+            {[
+              { value: '/4', label: '/4' },
+              { value: '/2', label: '/2' },
+              { value: '', label: '1x' },
+              { value: '*2', label: '*2' },
+              { value: '*4', label: '*4' },
+            ].map((option) => (
+              <button
+                key={option.label}
+                type="button"
+                aria-pressed={cycleRate === option.value}
+                onClick={() => onCycleRateChange(option.value)}
+                className="nodrag flex-1 rounded-sm text-xs text-muted-foreground transition-colors hover:text-foreground aria-pressed:bg-primary/15 aria-pressed:text-foreground"
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

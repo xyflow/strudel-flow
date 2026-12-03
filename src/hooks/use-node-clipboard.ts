@@ -5,7 +5,10 @@ import { useAppStore } from '@/store/app-store';
 import { copySelectedNodes } from '@/lib/node-clipboard';
 import { codeToNodes } from '@/lib/code-to-nodes';
 import { generateOutput } from '@/lib/strudel';
-import { findConnectedComponents } from '@/lib/graph-utils';
+import {
+  findConnectedComponents,
+  sortNodesParentsFirst,
+} from '@/lib/graph-utils';
 import { serializeLiteral } from '@/lib/strudel-calls';
 import { nodeDefinitions, type AppNode } from '@/components/nodes/registry';
 
@@ -25,18 +28,28 @@ export function useNodeClipboard() {
   const [error, setError] = useState('');
   useEffect(() => {
     const copy = (event: ClipboardEvent) => {
-      if (editing(event.target) || window.getSelection()?.toString() || !event.clipboardData)
+      if (
+        editing(event.target) ||
+        window.getSelection()?.toString() ||
+        !event.clipboardData
+      )
         return;
       const state = useAppStore.getState();
       const selection = copySelectedNodes(state);
       if (!selection) return;
       try {
-        const fragment = selection.nodes.every((node) =>
-          nodeDefinitions[node.type]?.category === 'Audio Effects' &&
-          node.type !== 'samples-node',
+        const fragment = selection.nodes.every(
+          (node) =>
+            nodeDefinitions[node.type]?.category === 'Audio Effects' &&
+            node.type !== 'samples-node' &&
+            node.type !== 'note-node' &&
+            node.type !== 'hydra-node',
         );
         let code = generateOutput(
-          selection.nodes, selection.edges, state.cpm, state.bpc,
+          selection.nodes,
+          selection.edges,
+          state.cpm,
+          state.bpc,
           { clipboard: true, fragment, includeTempo: !fragment },
         );
         if (!fragment) {
@@ -47,18 +60,23 @@ export function useNodeClipboard() {
               .flat(),
           );
           const setup = state.nodes
-            .filter((node) => connectedIds.has(node.id))
+            .filter(
+              (node) =>
+                node.type === 'samples-node' || connectedIds.has(node.id),
+            )
             .flatMap((node) => {
-              const samples = node.type === 'samples-node'
-                ? `samples(${serializeLiteral(node.data.source ?? node.data.sampleMap)});`
-                : '';
+              const samples =
+                node.type === 'samples-node'
+                  ? `samples(${serializeLiteral(node.data.source ?? node.data.sampleMap)});`
+                  : '';
               return [samples, String(node.data.setup ?? '')].filter(
                 (item) => item && !code.includes(item),
               );
             });
           if (setup.length) code = [...new Set(setup), code].join('\n');
         }
-        if (!code) throw new Error('The selected nodes do not produce a pattern.');
+        if (!code)
+          throw new Error('The selected nodes do not produce a pattern.');
         event.clipboardData.setData('text/plain', code);
         event.preventDefault();
         setError('');
@@ -72,7 +90,9 @@ export function useNodeClipboard() {
           });
         }
       } catch (error) {
-        setError(error instanceof Error ? error.message : 'Could not copy nodes.');
+        setError(
+          error instanceof Error ? error.message : 'Could not copy nodes.',
+        );
       }
     };
     const paste = (event: ClipboardEvent) => {
@@ -89,31 +109,53 @@ export function useNodeClipboard() {
         const anchor = fragment ? selected[0] : undefined;
         const point = anchor
           ? {
-              x: anchor.position.x + (anchor.measured?.width ?? 300) + 100,
+              x: anchor.position.x + (anchor.measured?.width ?? 260) + 48,
               y: anchor.position.y,
             }
-          : screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
+          : screenToFlowPosition({
+              x: window.innerWidth / 2,
+              y: window.innerHeight / 2,
+            });
         const placeholder: AppNode = {
-          id: nanoid(), type: 'expression-node', position: point,
+          id: nanoid(),
+          type: 'expression-node',
+          position: point,
           data: { state: 'running' },
         };
         const graph = codeToNodes(
-          placeholder, fragment ? `__flow_input__${code}` : code,
-          [placeholder], [], Number(state.bpc) || 4,
+          placeholder,
+          fragment ? `__flow_input__${code}` : code,
+          [placeholder],
+          [],
+          Number(state.bpc) || 4,
         );
         const sentinel = fragment
-          ? graph.nodes.find((node) => node.data.expression === '__flow_input__')
+          ? graph.nodes.find(
+              (node) => node.data.expression === '__flow_input__',
+            )
           : undefined;
-        if (fragment && !sentinel) throw new Error('Could not attach this effect chain.');
-        const nodes = graph.nodes
-          .filter((node) => node.id !== sentinel?.id)
-          .map((node) => ({
-            ...node,
-            selected: true,
-            position: fragment
-              ? { x: node.position.x - 650, y: node.position.y }
+        if (fragment && !sentinel)
+          throw new Error('Could not attach this effect chain.');
+        const remaining = graph.nodes.filter((node) => node.id !== sentinel?.id);
+        const minX = remaining.length
+          ? Math.min(
+              ...remaining
+                .filter((n) => !n.parentId)
+                .map((node) => node.position.x),
+            )
+          : point.x;
+        const shiftX = fragment ? point.x - minX : 0;
+        const nodes = remaining.map((node) => ({
+          ...node,
+          selected: !node.parentId,
+          ...(fragment && anchor?.parentId && !node.parentId
+            ? { parentId: anchor.parentId }
+            : {}),
+          position:
+            fragment && !node.parentId
+              ? { x: node.position.x + shiftX, y: node.position.y }
               : node.position,
-          }));
+        }));
         if (!nodes.length) throw new Error('No nodes to paste.');
         const edges = graph.edges.map((edge) =>
           edge.source === sentinel?.id ? { ...edge, source: anchor!.id } : edge,
@@ -121,18 +163,34 @@ export function useNodeClipboard() {
         const sinks = nodes.filter(
           (node) => !graph.edges.some((edge) => edge.source === node.id),
         );
-        if (fragment && sinks.length !== 1) throw new Error('Paste a single effect chain.');
+        if (fragment && sinks.length !== 1)
+          throw new Error('Paste a single effect chain.');
         const existingEdges = state.edges.map((edge) =>
-          anchor && edge.source === anchor.id ? { ...edge, source: sinks[0].id } : edge,
+          anchor && edge.source === anchor.id
+            ? { ...edge, source: sinks[0].id }
+            : edge,
         );
         useAppStore.setState({
-          nodes: [...state.nodes.map((node) => ({ ...node, selected: false })), ...nodes],
+          nodes: sortNodesParentsFirst([
+            ...state.nodes.map((node) => ({ ...node, selected: false })),
+            ...nodes,
+          ]),
           edges: [...existingEdges, ...edges],
           ...(graph.cpm ? { cpm: graph.cpm } : {}),
+          ...(graph.metadata?.title && state.name === 'Untitled patch'
+            ? { name: graph.metadata.title }
+            : {}),
+          ...(graph.metadata?.author && !state.author
+            ? { author: graph.metadata.author }
+            : {}),
         });
         setError('');
       } catch (error) {
-        setError(error instanceof Error ? error.message : 'Could not paste this pattern.');
+        setError(
+          error instanceof Error
+            ? error.message
+            : 'Could not paste this pattern.',
+        );
       }
     };
     window.addEventListener('copy', copy);
