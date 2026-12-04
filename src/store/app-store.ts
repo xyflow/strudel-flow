@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { nanoid } from 'nanoid';
 import {
   addEdge,
   type OnConnect,
@@ -7,13 +8,24 @@ import {
   type Edge,
 } from '@xyflow/react';
 import type { AppNode } from '@/components/nodes/types';
-import { initialEdges, initialNodes } from '@/data/workflow-data';
 import { findConnectedComponents } from '@/lib/graph-utils';
 
+export function createStarterNodes(): AppNode[] {
+  return [
+    {
+      id: nanoid(),
+      type: 'pad-node',
+      position: { x: 0, y: 0 },
+      data: {
+        title: 'Pad',
+        icon: 'Grid3x3',
+        state: 'running',
+      },
+    },
+  ];
+}
+
 type AppState = {
-  name: string;
-  author: string;
-  description: string;
   graphRevision: number;
   nodes: AppNode[];
   edges: Edge[];
@@ -45,11 +57,8 @@ type AppStore = AppState & AppActions;
 
 export const useAppStore = create<AppStore>()((set, get) => ({
   graphRevision: 0,
-  name: 'Untitled patch',
-  author: '',
-  description: '',
-  nodes: initialNodes,
-  edges: initialEdges,
+  nodes: createStarterNodes(),
+  edges: [],
   theme: 'caffeine',
   cpm: '120',
   bpc: '4',

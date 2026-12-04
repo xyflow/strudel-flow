@@ -108,7 +108,3 @@ export function serializeMiniNotation(node: MiniNode, isRoot = true): string {
     }
   }
 }
-
-export function hasMiniSyntax(input: string): boolean {
-  return /[<[\],~*!/@]/.test(input);
-}

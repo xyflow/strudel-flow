@@ -1,6 +1,6 @@
 import { nanoid } from 'nanoid';
 import type { Edge, Node } from '@xyflow/react';
-import { useAppStore } from '@/store/app-store';
+import { createStarterNodes, useAppStore } from '@/store/app-store';
 import { nodeTypes, type AppNode } from '@/components/nodes/nodes';
 import { createDefaultGrid } from '@/components/nodes/instruments/pad/pad';
 import { DEFAULTS as SCALE_DEFAULTS } from '@/components/nodes/effects/scale/scale';
@@ -9,9 +9,6 @@ const DRAFT_KEY = 'strudel-flow:draft';
 const KEPT_IDS_KEY = 'strudel-flow:kept';
 
 export interface ProjectState {
-  name?: string;
-  author?: string;
-  description?: string;
   nodes: Node[];
   edges: Edge[];
   theme: string;
@@ -136,6 +133,11 @@ function migrateLegacyPatch(
 
     if (raw.type === 'gain-node') {
       nodes.push({ ...(raw as AppNode), type: 'level-node' });
+      continue;
+    }
+
+    if (raw.type === 'pattern-call-node') {
+      nodes.push({ ...(raw as AppNode), type: 'effect-call-node' });
       continue;
     }
 
@@ -287,20 +289,8 @@ function migrateLegacyPatch(
 }
 
 export function capturePatch(): ProjectState {
-  const {
-    name,
-    author,
-    description,
-    nodes,
-    edges,
-    theme,
-    cpm,
-    bpc,
-  } = useAppStore.getState();
+  const { nodes, edges, theme, cpm, bpc } = useAppStore.getState();
   return {
-    name: name.trim() || 'Untitled patch',
-    author: author.trim(),
-    description: description.trim(),
     nodes: nodes.map(
       ({ id, type, position, data, parentId, extent, style, width, height }) => ({
         id,
@@ -344,9 +334,6 @@ export function applyPatch(state: ProjectState): boolean {
     return false;
   useAppStore.setState({
     graphRevision: useAppStore.getState().graphRevision + 1,
-    name: state.name ?? 'Untitled patch',
-    author: state.author ?? '',
-    description: state.description ?? '',
     nodes: migratedNodes,
     edges: migratedEdges,
     theme: state.theme,
@@ -361,10 +348,7 @@ export function applyPatch(state: ProjectState): boolean {
 export function resetCanvas(): void {
   useAppStore.setState({
     graphRevision: useAppStore.getState().graphRevision + 1,
-    name: 'Untitled patch',
-    author: '',
-    description: '',
-    nodes: [],
+    nodes: createStarterNodes(),
     edges: [],
     isPlaying: false,
     error: null,

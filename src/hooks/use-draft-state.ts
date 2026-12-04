@@ -60,7 +60,7 @@ export function useDraftState(flowId: number | null) {
     }
 
     const draft = loadDraft();
-    if (draft && applyPatch(draft)) {
+    if (draft && draft.nodes.length > 0 && applyPatch(draft)) {
       requestAnimationFrame(() => {
         void fitView(fitViewOptions);
       });

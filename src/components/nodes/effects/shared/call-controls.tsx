@@ -11,7 +11,6 @@ export function CallControls({
   onChange,
 }: {
   calls: StrudelCall[];
-  boundArguments?: number[];
   onChange: (calls: StrudelCall[]) => void;
 }) {
   const updateArg = (callIndex: number, argIndex: number, next: CallValue) => {

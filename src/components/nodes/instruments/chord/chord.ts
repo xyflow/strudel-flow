@@ -1,3 +1,5 @@
+import { parseMiniNotation } from '@/lib/strudel/mini-notation';
+
 export type PitchedChord = {
   notes: string[];
   weight?: number;
@@ -39,11 +41,21 @@ export const DEFAULT_CHORD_BARS: PitchedChordBar[] = [
 ];
 
 export function parsePitchMidi(note: string): number | null {
-  const match = /^([a-gA-G][#b]?)(-?\d)$/.exec(note.trim());
+  const match = /^([a-gA-G][#b]?)(-?\d)?$/.exec(note.trim());
   if (!match) return null;
   const pc = NOTE_PITCH[match[1].toLowerCase()];
   if (pc === undefined) return null;
-  return (Number(match[2]) + 1) * 12 + pc;
+  const octave = match[2] !== undefined ? Number(match[2]) : 3;
+  return (octave + 1) * 12 + pc;
+}
+
+function normalizePitchName(note: string): string | null {
+  const match = /^([a-gA-G][#b]?)(-?\d)?$/.exec(note.trim());
+  if (!match) return null;
+  const name = match[1].toLowerCase();
+  if (NOTE_PITCH[name] === undefined) return null;
+  const octave = match[2] !== undefined ? match[2] : '3';
+  return `${name}${octave}`;
 }
 
 export function midiToNoteName(midi: number): string {
@@ -152,9 +164,10 @@ function parseSingleChordToken(token: string): PitchedChord | null {
   if (!match) return null;
   const parts = match[1].split(',').map((s) => s.trim()).filter(Boolean);
   if (parts.length < 2) return null;
-  if (!parts.every((part) => parsePitchMidi(part) !== null)) return null;
+  const normalized = parts.map(normalizePitchName);
+  if (normalized.some((part) => part === null)) return null;
   const weight = match[2] ? Number(match[2]) : undefined;
-  return { notes: parts, ...(weight ? { weight } : {}) };
+  return { notes: normalized as string[], ...(weight ? { weight } : {}) };
 }
 
 function splitBracketItems(text: string): string[] | null {
@@ -203,36 +216,128 @@ function parseBarToken(token: string): PitchedChordBar | null {
   return chords;
 }
 
-export function parseChordProgressionSections(
-  pattern: string,
-): PitchedChordBar[][] | null {
-  const trimmed = pattern.trim();
-  if (!trimmed.startsWith('<') || !trimmed.endsWith('>')) return null;
-  const inner = trimmed.slice(1, -1).trim();
-  if (!inner) return null;
+export type ParsedChordPattern = {
+  sections: PitchedChordBar[][];
+  rateMod?: { op: '/' | '*'; value: number };
+};
 
-  const rawSections = inner
-    .split(/\n\s*\n/)
-    .map((s) => s.trim())
-    .filter(Boolean);
+function gcd(a: number, b: number): number {
+  return b === 0 ? a : gcd(b, a % b);
+}
 
-  const sections: PitchedChordBar[][] = [];
-  for (const rawSection of rawSections) {
-    const tokens = splitBracketItems(rawSection);
-    if (!tokens || tokens.length === 0) return null;
-    const bars: PitchedChordBar[] = [];
-    for (const token of tokens) {
-      const bar = parseBarToken(token);
-      if (!bar) return null;
-      bars.push(bar);
-    }
-    if (rawSections.length === 1 && bars.length > 8) {
-      for (let i = 0; i < bars.length; i += 8) sections.push(bars.slice(i, i + 8));
+function lcm(a: number, b: number): number {
+  return (a * b) / gcd(a, b);
+}
+
+function parseRateMod(mod?: string): { op: '/' | '*'; value: number } | null | undefined {
+  if (!mod) return undefined;
+  const match = /^([/*])(\d+(?:\.\d+)?|\.\d+)$/.exec(mod);
+  if (!match) return null;
+  const value = Number(match[2]);
+  if (!Number.isFinite(value) || value <= 0) return null;
+  return { op: match[1] as '/' | '*', value };
+}
+
+function parseStackedChordPattern(pattern: string): ParsedChordPattern | null {
+  const ast = parseMiniNotation(pattern);
+  if (!ast || ast.type !== 'stack' || ast.items.length < 2) return null;
+  const rateMod = parseRateMod(ast.mod);
+  if (rateMod === null) return null;
+
+  const voices: (string | null)[][] = [];
+  for (const item of ast.items) {
+    if (item.mod) return null;
+    if (item.type === 'atom') {
+      const pitch = normalizePitchName(item.value);
+      if (!pitch) return null;
+      voices.push([pitch]);
+    } else if (item.type === 'alt' && item.items.length > 0) {
+      const seq: (string | null)[] = [];
+      for (const child of item.items) {
+        if (child.mod) return null;
+        if (child.type === 'rest') {
+          seq.push(null);
+        } else if (child.type === 'atom') {
+          const pitch = normalizePitchName(child.value);
+          if (!pitch) return null;
+          seq.push(pitch);
+        } else {
+          return null;
+        }
+      }
+      voices.push(seq);
     } else {
-      sections.push(bars);
+      return null;
     }
   }
-  return sections.length > 0 ? sections : null;
+
+  const barCount = voices.reduce((acc, v) => lcm(acc, v.length), 1);
+  if (barCount < 1 || barCount > 16) return null;
+
+  const bars: PitchedChordBar[] = [];
+  for (let i = 0; i < barCount; i++) {
+    const notes: string[] = [];
+    for (const voice of voices) {
+      const note = voice[i % voice.length];
+      if (note && !notes.includes(note)) notes.push(note);
+    }
+    bars.push([{ notes }]);
+  }
+
+  const sections: PitchedChordBar[][] = [];
+  if (bars.length > 8) {
+    for (let i = 0; i < bars.length; i += 8) sections.push(bars.slice(i, i + 8));
+  } else {
+    sections.push(bars);
+  }
+  return { sections, ...(rateMod ? { rateMod } : {}) };
+}
+
+export function parseChordProgressionSections(
+  pattern: string,
+): ParsedChordPattern | null {
+  const trimmed = pattern.trim();
+  const outerModMatch = /^<([\s\S]+)>([/*](?:\d+(?:\.\d+)?|\.\d+))?$/.exec(trimmed);
+  if (outerModMatch) {
+    const inner = outerModMatch[1].trim();
+    const rateMod = parseRateMod(outerModMatch[2]);
+    if (inner && rateMod !== null) {
+      const rawSections = inner
+        .split(/\n\s*\n/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      const sections: PitchedChordBar[][] = [];
+      let ok = true;
+      for (const rawSection of rawSections) {
+        const tokens = splitBracketItems(rawSection);
+        if (!tokens || tokens.length === 0) {
+          ok = false;
+          break;
+        }
+        const bars: PitchedChordBar[] = [];
+        for (const token of tokens) {
+          const bar = parseBarToken(token);
+          if (!bar) {
+            ok = false;
+            break;
+          }
+          bars.push(bar);
+        }
+        if (!ok) break;
+        if (rawSections.length === 1 && bars.length > 8) {
+          for (let i = 0; i < bars.length; i += 8) sections.push(bars.slice(i, i + 8));
+        } else {
+          sections.push(bars);
+        }
+      }
+      if (ok && sections.length > 0) {
+        return { sections, ...(rateMod ? { rateMod } : {}) };
+      }
+    }
+  }
+
+  return parseStackedChordPattern(trimmed);
 }
 
 export function singleChordPattern(data: ChordData): string {

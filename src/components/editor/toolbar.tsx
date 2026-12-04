@@ -1,5 +1,5 @@
 import { useState, type MouseEventHandler } from 'react';
-import { Panel } from '@xyflow/react';
+import { Panel, useReactFlow } from '@xyflow/react';
 import logo from '@/assets/logo.svg?raw';
 import {
   Check,
@@ -8,8 +8,8 @@ import {
   LayoutGrid,
   Loader2,
   Plus,
+  RotateCcw,
   Share2,
-  Trash2,
   X,
 } from 'lucide-react';
 import {
@@ -23,10 +23,11 @@ import { AppInfoPopover } from './app-info-popover';
 import { PatternPanel } from './pattern-panel';
 import { PlayPauseButton } from './play-pause-button';
 import { ZoomSlider } from './zoom-slider';
-import { useAppStore } from '@/store/app-store';
+import { createStarterNodes, useAppStore } from '@/store/app-store';
 import { capturePatch, clearDraft, keepFlow } from '@/lib/patch';
 import { captureFlowThumbnail } from '@/lib/capture-thumb';
 import { markFlowKept } from '@/hooks/use-draft-state';
+import { fitViewOptions } from './fit-view-options';
 
 export function EditorToolbar({
   flowId,
@@ -45,6 +46,7 @@ export function EditorToolbar({
   const error = useAppStore((state) => state.error);
   const setError = useAppStore((state) => state.setError);
 
+  const { fitView } = useReactFlow();
   const [keeping, setKeeping] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -52,7 +54,7 @@ export function EditorToolbar({
 
   const handleClear = () => {
     useAppStore.setState({
-      nodes: [],
+      nodes: createStarterNodes(),
       edges: [],
       isPlaying: false,
       error: null,
@@ -62,6 +64,9 @@ export function EditorToolbar({
     if (flowId !== null) {
       onNavigate('/');
     }
+    requestAnimationFrame(() => {
+      void fitView(fitViewOptions);
+    });
   };
 
   const showNotice = (message: string) => {
@@ -218,112 +223,112 @@ export function EditorToolbar({
 
       <Panel
         position="top-right"
-        className="m-4! flex items-center gap-1 rounded-md border border-border/60 bg-card p-1 sm:m-6!"
+        className="m-4! flex items-center gap-2 sm:m-6!"
       >
-        {flowId !== null && (
+        <div className="flex items-center gap-1 rounded-md border border-border/60 bg-card p-1">
+          {flowId !== null && (
+            <button
+              type="button"
+              onClick={handleCopyFlowLink}
+              title="Copy share link"
+              className="nodrag inline-flex h-8 items-center gap-1.5 rounded-md border border-border/60 bg-background/60 px-2.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
+            >
+              <span>No. {flowId.toLocaleString()}</span>
+              {copiedId ? (
+                <Check className="size-3 text-primary" />
+              ) : (
+                <Copy className="size-3" />
+              )}
+            </button>
+          )}
           <button
             type="button"
-            onClick={handleCopyFlowLink}
-            title="Copy share link"
-            className="nodrag inline-flex h-8 items-center gap-1.5 rounded-md border border-border/60 bg-background/60 px-2.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
+            onClick={handleKeep}
+            disabled={!hasNodes || keeping}
+            title="Share flow and copy link"
+            className="nodrag inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
           >
-            <span>No. {flowId.toLocaleString()}</span>
-            {copiedId ? (
-              <Check className="size-3 text-primary" />
+            {keeping ? (
+              <Loader2 className="size-3.5 animate-spin" />
             ) : (
-              <Copy className="size-3" />
+              <Share2 className="size-3.5" />
             )}
+            <span>Share</span>
           </button>
-        )}
-        <button
-          type="button"
-          onClick={handleKeep}
-          disabled={!hasNodes || keeping}
-          title="Share flow and copy link"
-          className="nodrag inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          {keeping ? (
-            <Loader2 className="size-3.5 animate-spin" />
-          ) : (
-            <Share2 className="size-3.5" />
-          )}
-          <span>Share</span>
-        </button>
 
-        <ControlButton
-          title="Gallery"
-          onClick={() => onNavigate('/all')}
-        >
-          <LayoutGrid className="size-4" aria-hidden="true" />
-        </ControlButton>
+          <ControlButton
+            title="Gallery"
+            onClick={() => onNavigate('/all')}
+          >
+            <LayoutGrid className="size-4" aria-hidden="true" />
+          </ControlButton>
 
-        <ControlButton
-          title="Add node"
-          onClick={onAddNode}
-          className="nokey nodrag nopan rounded-full"
-        >
-          <Plus className="size-4" aria-hidden="true" />
-        </ControlButton>
-
-        <Popover open={clearOpen} onOpenChange={setClearOpen}>
-          <PopoverTrigger asChild>
-            <ControlButton
-              title="Clear canvas"
-              disabled={!hasNodes}
-              className="disabled:cursor-not-allowed disabled:opacity-35"
+          <Popover>
+            <PopoverTrigger asChild>
+              <ControlButton title="Pattern code">
+                <Code2 className="size-4" />
+              </ControlButton>
+            </PopoverTrigger>
+            <PopoverContent
+              side="bottom"
+              align="end"
+              sideOffset={12}
+              className="nowheel w-[min(520px,calc(100vw-24px))] overflow-hidden rounded-lg p-0 shadow-lg"
             >
-              <Trash2 className="size-4" aria-hidden="true" />
-            </ControlButton>
-          </PopoverTrigger>
-          <PopoverContent
-            side="bottom"
-            align="end"
-            sideOffset={12}
-            className="w-52 rounded-lg p-3 shadow-lg"
-          >
-            <p className="text-xs font-medium text-foreground">
-              Clear the canvas?
-            </p>
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              Removes all nodes and cables. You can undo with ⌘Z.
-            </p>
-            <div className="mt-3 flex justify-end gap-1.5">
-              <button
-                type="button"
-                onClick={() => setClearOpen(false)}
-                className="h-7 rounded-md border border-border px-2.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleClear}
-                className="h-7 rounded-md bg-destructive px-2.5 text-xs font-medium text-destructive-foreground transition-opacity hover:opacity-90"
-              >
-                Clear
-              </button>
-            </div>
-          </PopoverContent>
-        </Popover>
+              <PatternPanel />
+            </PopoverContent>
+          </Popover>
 
-        <Popover>
-          <PopoverTrigger asChild>
-            <ControlButton title="Pattern code">
-              <Code2 className="size-4" />
-            </ControlButton>
-          </PopoverTrigger>
-          <PopoverContent
-            side="bottom"
-            align="end"
-            sideOffset={12}
-            className="nowheel w-[min(520px,calc(100vw-24px))] overflow-hidden rounded-lg p-0 shadow-lg"
-          >
-            <PatternPanel />
-          </PopoverContent>
-        </Popover>
+          <AppearancePopover />
+          <AppInfoPopover />
+        </div>
 
-        <AppearancePopover />
-        <AppInfoPopover />
+        <div className="flex items-center gap-1 rounded-md border border-border/60 bg-card p-1">
+          <ControlButton
+            title="Add node"
+            onClick={onAddNode}
+            className="nokey nodrag nopan rounded-full"
+          >
+            <Plus className="size-4" aria-hidden="true" />
+          </ControlButton>
+
+          <Popover open={clearOpen} onOpenChange={setClearOpen}>
+            <PopoverTrigger asChild>
+              <ControlButton title="Start over">
+                <RotateCcw className="size-4" aria-hidden="true" />
+              </ControlButton>
+            </PopoverTrigger>
+            <PopoverContent
+              side="bottom"
+              align="end"
+              sideOffset={12}
+              className="w-52 rounded-lg p-3 shadow-lg"
+            >
+              <p className="text-xs font-medium text-foreground">
+                Start over?
+              </p>
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                Resets to a fresh pad. You can undo with ⌘Z.
+              </p>
+              <div className="mt-3 flex justify-end gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setClearOpen(false)}
+                  className="h-7 rounded-md border border-border px-2.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClear}
+                  className="h-7 rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
+                >
+                  Start over
+                </button>
+              </div>
+            </PopoverContent>
+          </Popover>
+        </div>
       </Panel>
     </>
   );

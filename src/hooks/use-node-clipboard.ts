@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { useReactFlow, type Edge } from '@xyflow/react';
-import { nanoid } from 'nanoid';
 import { useAppStore } from '@/store/app-store';
 import { codeToNodes } from '@/lib/strudel/paste';
 import { generateOutput } from '@/lib/strudel/compiler';
@@ -131,7 +130,7 @@ export function useNodeClipboard() {
       try {
         const state = useAppStore.getState();
         const selected = state.nodes.filter((node) => node.selected);
-        const fragment = code.startsWith('.');
+        const fragment = /^\.[a-zA-Z_$][\w$]*\s*\(/.test(code);
         if (fragment && selected.length !== 1)
           throw new Error('Select one node before pasting an effect chain.');
         const anchor = fragment ? selected[0] : undefined;
@@ -144,17 +143,9 @@ export function useNodeClipboard() {
               x: window.innerWidth / 2,
               y: window.innerHeight / 2,
             });
-        const placeholder: AppNode = {
-          id: nanoid(),
-          type: 'expression-node',
-          position: point,
-          data: { state: 'running' },
-        };
         const graph = codeToNodes(
-          placeholder,
           fragment ? `__flow_input__${code}` : code,
-          [placeholder],
-          [],
+          point,
           Number(state.bpc) || 4,
         );
         const sentinel = fragment
@@ -176,7 +167,7 @@ export function useNodeClipboard() {
             ? { x: node.position.x + shiftX, y: node.position.y }
             : node.position,
         }));
-        if (!nodes.length) throw new Error('No nodes to paste.');
+        if (!nodes.length) throw new Error("That doesn't look like Strudel code.");
         const edges = graph.edges.map((edge) =>
           edge.source === sentinel?.id ? { ...edge, source: anchor!.id } : edge,
         );
@@ -197,19 +188,13 @@ export function useNodeClipboard() {
           ],
           edges: [...existingEdges, ...edges],
           ...(graph.cpm ? { cpm: graph.cpm } : {}),
-          ...(graph.metadata?.title && state.name === 'Untitled patch'
-            ? { name: graph.metadata.title }
-            : {}),
-          ...(graph.metadata?.author && !state.author
-            ? { author: graph.metadata.author }
-            : {}),
         });
         setError('');
       } catch (error) {
         setError(
           error instanceof Error
             ? error.message
-            : 'Could not paste this pattern.',
+            : "That doesn't look like Strudel code.",
         );
       }
     };

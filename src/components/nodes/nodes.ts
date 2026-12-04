@@ -5,7 +5,6 @@ import { useAppStore } from '@/store/app-store';
 import {
   callsFromValues,
   serializeCalls,
-  sourceCalls,
   type SimpleNode,
   type StrudelCall,
 } from '@/lib/strudel/calls';
@@ -111,10 +110,8 @@ function callNode(
   return {
     id,
     title,
-    category:
-      options.category ??
-      (sourceCalls.has(firstCall) ? 'Instruments' : 'Audio Effects'),
-    icon: options.icon ?? (sourceCalls.has(firstCall) ? 'Music' : 'Waves'),
+    category: options.category ?? 'Audio Effects',
+    icon: options.icon ?? 'Waves',
     order: options.order,
     menuHidden: options.menuHidden,
     defaults: { calls: defaults },
@@ -122,7 +119,6 @@ function callNode(
     renderControls: (data, update) =>
       createElement(CallControls, {
         calls: getCalls(data),
-        boundArguments: data.argumentSlots as number[] | undefined,
         onChange: (calls) => update({ calls }),
       }),
   };
@@ -272,7 +268,6 @@ const ALL_NODES: NodeDefinition[] = [
   }),
 
   // Hidden paste/system nodes
-  callNode('pattern-call-node', { s: 'bd sd' }, { category: 'Instruments', menuHidden: true }),
   callNode('effect-call-node', { gain: 1 }, { category: 'Audio Effects', menuHidden: true }),
   customNode<{ expression?: string }>({
     id: 'expression-node',

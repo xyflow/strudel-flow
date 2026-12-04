@@ -1,9 +1,8 @@
 import {
   parse,
-  type CallExpression,
-  type Comment,
   type Expression,
   type ModuleDeclaration,
+  type Program,
   type Statement,
 } from 'acorn';
 import { nanoid } from 'nanoid';
@@ -18,6 +17,8 @@ import {
   parsePitchedMiniToPadVoices,
 } from './mini-to-pad';
 
+const NOT_STRUDEL_ERROR = "That doesn't look like Strudel code.";
+
 type ProgramStatement = Statement | ModuleDeclaration;
 
 type Built = {
@@ -28,11 +29,6 @@ type Built = {
   height: number;
 };
 
-export type ParsedProgramMetadata = {
-  title?: string;
-  author?: string;
-};
-
 const H_GAP = 48;
 const V_GAP = 24;
 
@@ -40,6 +36,20 @@ const HYDRA_ROOTS = new Set([
   'osc', 'noise', 'voronoi', 'shape', 'gradient', 'src', 'solid',
   'render', 'hush', 'o0', 'o1', 'o2', 'o3', 's0', 's1', 's2', 's3',
 ]);
+
+function looksLikeStrudelExpr(expr: Expression): boolean {
+  if (expr.type === 'Identifier') return signals.includes(expr.name);
+  if (expr.type === 'CallExpression' || expr.type === 'TaggedTemplateExpression') {
+    return true;
+  }
+  if (expr.type === 'MemberExpression' && expr.object.type !== 'Super') {
+    return looksLikeStrudelExpr(expr.object);
+  }
+  if (expr.type === 'AwaitExpression') {
+    return looksLikeStrudelExpr(expr.argument);
+  }
+  return false;
+}
 
 function staticString(
   expr: Expression,
@@ -221,35 +231,22 @@ function stackVertically(branches: Built[]): Built {
 }
 
 export function codeToNodes(
-  node: AppNode,
   code: string,
-  nodes: AppNode[],
-  edges: Edge[],
+  origin: { x: number; y: number },
   beatsPerCycle = 4,
 ): {
   cpm?: string;
-  metadata?: ParsedProgramMetadata;
   nodes: AppNode[];
   edges: Edge[];
 } {
-  if (edges.some((e) => e.target === node.id)) {
-    throw new Error('Cannot replace a node with an input.');
-  }
-
-  const comments: Comment[] = [];
-  const program = parse(code, {
-    ecmaVersion: 'latest',
-    sourceType: 'module',
-    onComment: comments,
-  });
-
-  const metadata: ParsedProgramMetadata = {};
-  for (const c of comments) {
-    const t = c.value.trim();
-    const title = /^"([^"]+)"/.exec(t);
-    if (title && !metadata.title) metadata.title = title[1].trim();
-    const by = /@by\s+([^\s@]+)/i.exec(t);
-    if (by && !metadata.author) metadata.author = by[1].trim();
+  let program: Program;
+  try {
+    program = parse(code, {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
+    });
+  } catch {
+    throw new Error(NOT_STRUDEL_ERROR);
   }
 
   let cps: number | undefined;
@@ -354,22 +351,15 @@ export function codeToNodes(
       ? 'osc(10, 0.1, 0.8).out()'
       : undefined;
 
-  if (audioExprs.length === 0 && !hydra && samples.length === 0) {
-    throw new Error('End the code with the pattern you want to convert.');
+  const hasValidAudio = audioExprs.some(looksLikeStrudelExpr);
+  if (!hasValidAudio && !hydra && samples.length === 0) {
+    throw new Error(NOT_STRUDEL_ERROR);
   }
 
-  const others = nodes.filter((n) => n.id !== node.id);
-  const originX = node.position.x;
-  const originY = others.length
-    ? Math.max(
-        node.position.y,
-        ...others.map((n) => n.position.y + (n.measured?.height ?? 200) + 48),
-      )
-    : node.position.y;
-  const state = node.data.state ?? 'running';
-
-  let usedFirst = false;
-  const nextId = () => (usedFirst ? nanoid() : ((usedFirst = true), node.id));
+  const originX = origin.x;
+  const originY = origin.y;
+  const state = 'running' as const;
+  const nextId = () => nanoid();
   const makeEdge = (source: string, target: string): Edge => ({
     id: nanoid(),
     source,
@@ -461,12 +451,14 @@ export function codeToNodes(
       if (name === 'note' && args.length === 1) {
         const str = staticString(args[0], stringVars);
         if (str !== null) {
-          const chords = parseChordProgressionSections(str);
-          if (chords) {
+          const parsedChords = parseChordProgressionSections(str);
+          if (parsedChords) {
+            const { sections, rateMod } = parsedChords;
             let built: Built | null = null;
-            chords.forEach((bars, i) => {
+            sections.forEach((bars, i) => {
               const data = {
-                title: chords.length > 1 ? `Chords ${i + 1}` : 'Chords',
+                title: sections.length > 1 ? `Chords ${i + 1}` : 'Chords',
+                icon: 'Music2',
                 chordBars: bars,
                 state,
               };
@@ -474,6 +466,32 @@ export function codeToNodes(
                 ? chainRight(built, 'chord-node', data)
                 : singleNode('chord-node', data);
             });
+            if (built && rateMod) {
+              const rate = rateMod.op === '/' ? 1 / rateMod.value : rateMod.value;
+              const fitsTimeNode =
+                rate >= 0.125 &&
+                rate <= 8 &&
+                Math.abs(rate * 8 - Math.round(rate * 8)) < 1e-6;
+              built = fitsTimeNode
+                ? chainRight(built, 'time-node', {
+                    title: 'Time',
+                    icon: 'Clock',
+                    direction: 'forward',
+                    rate: Math.round(rate * 8) / 8,
+                    lateOffset: 0,
+                    state,
+                  })
+                : chainRight(built, 'effect-call-node', {
+                    title: rateMod.op === '/' ? 'slow' : 'fast',
+                    calls: [
+                      {
+                        name: rateMod.op === '/' ? 'slow' : 'fast',
+                        args: [rateMod.value],
+                      },
+                    ],
+                    state,
+                  });
+            }
             return built!;
           }
 
@@ -656,19 +674,16 @@ export function codeToNodes(
   }
 
   const patternY = utilH > 0 ? originY + utilH + 32 : originY;
-  let sinkIds: string[] = [];
-
-  if (audioExprs.length > 0) {
+  if (audioExprs.length > 0 && hasValidAudio) {
     const built =
       audioExprs.length === 1
         ? buildExpr(audioExprs[0])
         : stackVertically(audioExprs.map(buildExpr));
     const placed = shift(built.nodes, originX, patternY);
-    sinkIds = built.sinkIds;
     const setup = setupStmts.join('\n').trim();
-    if (setup && sinkIds[0]) {
+    if (setup && built.sinkIds[0]) {
       for (const item of placed) {
-        if (item.id === sinkIds[0]) item.data.setup = setup;
+        if (item.id === built.sinkIds[0]) item.data.setup = setup;
       }
     }
     createdNodes.push(...placed);
@@ -679,23 +694,7 @@ export function codeToNodes(
     ...(cps === undefined
       ? {}
       : { cpm: String(Number((cps * 60 * beatsPerCycle).toFixed(8))) }),
-    ...(metadata.title || metadata.author ? { metadata } : {}),
-    nodes: nodes.flatMap((n) => (n.id === node.id ? createdNodes : [n])),
-    edges: [
-      ...createdEdges,
-      ...edges.flatMap((e) =>
-        e.source === node.id && sinkIds.length
-          ? sinkIds.map((id, idx) => ({
-              ...e,
-              id: idx === 0 ? e.id : nanoid(),
-              source: id,
-              sourceHandle: null,
-            }))
-          : [e],
-      ),
-    ],
+    nodes: createdNodes,
+    edges: createdEdges,
   };
 }
-
-// Re-export CallExpression check helper unused-guard (keeps acorn types clean)
-export type { CallExpression };

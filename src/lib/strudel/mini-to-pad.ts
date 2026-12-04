@@ -62,12 +62,12 @@ const SUPPORTED_MODS = new Set([
 ]);
 
 function parsePitchMidi(atom: string): number | null {
-  const match = /^([a-gA-G])([#b]?)(-?\d)$/.exec(atom.trim());
+  const match = /^([a-gA-G])([#b]?)(-?\d)?$/.exec(atom.trim());
   if (!match) return null;
   const base = NOTE_BASE[match[1].toLowerCase()];
   if (base === undefined) return null;
   const accidental = match[2] === '#' ? 1 : match[2] === 'b' ? -1 : 0;
-  const octave = Number(match[3]);
+  const octave = match[3] !== undefined ? Number(match[3]) : 3;
   return (octave + 1) * 12 + base + accidental;
 }
 

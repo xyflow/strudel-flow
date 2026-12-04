@@ -44,8 +44,6 @@ export const signals = [
   'perlin',
 ];
 
-export const sourceCalls = new Set(['s', 'sound', 'n', 'note']);
-
 function literal(expression: Expression): CallValue {
   if (expression.type === 'Literal') {
     const value = expression.value;
