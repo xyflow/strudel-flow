@@ -8,7 +8,6 @@ import {
 import type { Edge } from '@xyflow/react';
 import { nodeDefinitions, type AppNode } from '@/components/nodes/nodes';
 import {
-  collectEffectiveEdges,
   findConnectedComponents,
   NON_AUDIO_NODE_TYPES,
   orderPatternNodes,
@@ -39,7 +38,6 @@ export function generateOutput(
   options: { clipboard?: boolean; fragment?: boolean; includeTempo?: boolean } = {},
 ): string {
   const nodesById = new Map(nodes.map((node) => [node.id, node]));
-  const effectiveEdges = collectEffectiveEdges(nodes, edges);
   const components = findConnectedComponents(nodes, edges);
   const finalPatterns: { pattern: string; paused: boolean; setup: string }[] = [];
 
@@ -56,9 +54,9 @@ export function generateOutput(
     const componentNodes = componentNodeIds
       .map((id) => nodesById.get(id))
       .filter((node): node is AppNode => node !== undefined);
-    const ordered = orderPatternNodes(componentNodes, effectiveEdges);
+    const ordered = orderPatternNodes(componentNodes, edges);
     const ids = new Set(ordered.map((node) => node.id));
-    const internal = effectiveEdges.filter(
+    const internal = edges.filter(
       (edge) => ids.has(edge.source) && ids.has(edge.target),
     );
     const outputs = new Map<string, string>();
@@ -94,12 +92,6 @@ export function generateOutput(
             nodeDefinitions[node.type]?.category === 'Audio Effects'
               ? '__flow_input__'
               : ''));
-
-      if (node.type === 'stack-group-node') {
-        const groupMuted = !options.clipboard && node.data.state === 'paused';
-        outputs.set(node.id, groupMuted ? '' : input);
-        continue;
-      }
 
       const source = isSoundSource(node);
       const silent = source

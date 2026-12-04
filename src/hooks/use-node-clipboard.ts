@@ -6,10 +6,7 @@ import { codeToNodes } from '@/lib/strudel/to-nodes';
 import { generateOutput } from '@/lib/strudel/compiler';
 import { compileHydraGraph } from '@/lib/hydra/compiler';
 import { HYDRA_NODE_TYPES } from '@/lib/hydra/catalog';
-import {
-  findConnectedComponents,
-  sortNodesParentsFirst,
-} from '@/lib/graph-utils';
+import { findConnectedComponents } from '@/lib/graph-utils';
 import { serializeLiteral } from '@/lib/strudel/calls';
 import { nodeDefinitions, type AppNode } from '@/components/nodes/nodes';
 
@@ -17,20 +14,9 @@ function copySelectedNodes(graph: {
   nodes: AppNode[];
   edges: Edge[];
 }): { nodes: AppNode[]; edges: Edge[] } | null {
-  const selected = graph.nodes.filter((node) => node.selected);
-  if (!selected.length) return null;
-  const ids = new Set(selected.map((node) => node.id));
-  let added = true;
-  while (added) {
-    added = false;
-    for (const node of graph.nodes) {
-      if (node.parentId && ids.has(node.parentId) && !ids.has(node.id)) {
-        ids.add(node.id);
-        added = true;
-      }
-    }
-  }
-  const nodes = graph.nodes.filter((node) => ids.has(node.id));
+  const nodes = graph.nodes.filter((node) => node.selected);
+  if (!nodes.length) return null;
+  const ids = new Set(nodes.map((node) => node.id));
   return structuredClone({
     nodes,
     edges: graph.edges.filter(
@@ -180,23 +166,15 @@ export function useNodeClipboard() {
           throw new Error('Could not attach this effect chain.');
         const remaining = graph.nodes.filter((node) => node.id !== sentinel?.id);
         const minX = remaining.length
-          ? Math.min(
-              ...remaining
-                .filter((n) => !n.parentId)
-                .map((node) => node.position.x),
-            )
+          ? Math.min(...remaining.map((node) => node.position.x))
           : point.x;
         const shiftX = fragment ? point.x - minX : 0;
         const nodes = remaining.map((node) => ({
           ...node,
-          selected: !node.parentId,
-          ...(fragment && anchor?.parentId && !node.parentId
-            ? { parentId: anchor.parentId }
-            : {}),
-          position:
-            fragment && !node.parentId
-              ? { x: node.position.x + shiftX, y: node.position.y }
-              : node.position,
+          selected: true,
+          position: fragment
+            ? { x: node.position.x + shiftX, y: node.position.y }
+            : node.position,
         }));
         if (!nodes.length) throw new Error('No nodes to paste.');
         const edges = graph.edges.map((edge) =>
@@ -213,10 +191,10 @@ export function useNodeClipboard() {
             : edge,
         );
         useAppStore.setState({
-          nodes: sortNodesParentsFirst([
+          nodes: [
             ...state.nodes.map((node) => ({ ...node, selected: false })),
             ...nodes,
-          ]),
+          ],
           edges: [...existingEdges, ...edges],
           ...(graph.cpm ? { cpm: graph.cpm } : {}),
           ...(graph.metadata?.title && state.name === 'Untitled patch'

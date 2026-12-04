@@ -26,9 +26,6 @@ export function useKeyboardShortcuts() {
         } else if (key === 'y' && !event.shiftKey) {
           event.preventDefault();
           redo();
-        } else if (key === 'g' && !event.shiftKey) {
-          event.preventDefault();
-          useAppStore.getState().groupSelectedNodes();
         }
 
         return;

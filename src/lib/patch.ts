@@ -4,7 +4,6 @@ import { useAppStore } from '@/store/app-store';
 import { nodeTypes, type AppNode } from '@/components/nodes/nodes';
 import { createDefaultGrid } from '@/components/nodes/instruments/pad/pad';
 import { DEFAULTS as SCALE_DEFAULTS } from '@/components/nodes/effects/scale/scale';
-import { sortNodesParentsFirst } from './graph-utils';
 
 const DRAFT_KEY = 'strudel-flow:draft';
 const KEPT_IDS_KEY = 'strudel-flow:kept';
@@ -23,6 +22,7 @@ export interface ProjectState {
 export interface KeptFlowItem {
   id: number;
   created_at: string;
+  name: string;
   summary: string;
   thumb_url: string;
 }
@@ -86,10 +86,41 @@ function migrateLegacyPatch(
   rawNodes: ProjectState['nodes'],
   rawEdges: Edge[],
 ): { nodes: AppNode[]; edges: Edge[] } {
-  const nodes: AppNode[] = [];
-  let edges: Edge[] = rawEdges.map((edge) => ({ ...edge }));
+  const byId = new Map(rawNodes.map((n) => [n.id, n]));
+  const absPos = (node: ProjectState['nodes'][number]) => {
+    let x = node.position.x;
+    let y = node.position.y;
+    let parentId = node.parentId;
+    const seen = new Set<string>([node.id]);
+    while (parentId && !seen.has(parentId)) {
+      seen.add(parentId);
+      const parent = byId.get(parentId);
+      if (!parent) break;
+      x += parent.position.x;
+      y += parent.position.y;
+      parentId = parent.parentId;
+    }
+    return { x, y };
+  };
 
-  for (const raw of rawNodes) {
+  const removedGroups = new Set(
+    rawNodes.filter((n) => n.type === 'stack-group-node').map((n) => n.id),
+  );
+  const nodes: AppNode[] = [];
+  let edges: Edge[] = rawEdges
+    .filter((edge) => !removedGroups.has(edge.source) && !removedGroups.has(edge.target))
+    .map((edge) => ({ ...edge }));
+
+  for (const original of rawNodes) {
+    if (original.type === 'stack-group-node') continue;
+    const raw: ProjectState['nodes'][number] = original.parentId
+      ? {
+          ...original,
+          position: absPos(original),
+          parentId: undefined,
+          extent: undefined,
+        }
+      : original;
     if (raw.type === 'drum-sounds-node') {
       nodes.push({
         ...(raw as AppNode),
@@ -317,7 +348,7 @@ export function applyPatch(state: ProjectState): boolean {
     name: state.name ?? 'Untitled patch',
     author: state.author ?? '',
     description: state.description ?? '',
-    nodes: sortNodesParentsFirst(migratedNodes),
+    nodes: migratedNodes,
     edges: migratedEdges,
     theme: state.theme,
     cpm: state.cpm,
@@ -416,11 +447,13 @@ export function addKeptId(id: number): void {
 export async function keepFlow(
   state: ProjectState,
   thumbnail: string,
+  name = '',
 ): Promise<KeptFlowItem> {
   const res = await fetch('/api/flows', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
+      name: name.trim(),
       state,
       summary: summarizePatch(state),
       thumbnail,

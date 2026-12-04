@@ -11,7 +11,6 @@ import {
 } from '@/lib/strudel/calls';
 import { defaultParamsForOp } from '@/lib/hydra/catalog';
 import WorkflowNode from './shared/workflow-node';
-import { StackGroupNode } from './shared/stack-group-node';
 import { CodeControls } from './shared/code-controls';
 import { CallControls } from './effects/shared/call-controls';
 import { PadNode } from './instruments/pad/pad-node';
@@ -283,16 +282,6 @@ const ALL_NODES: NodeDefinition[] = [
       return `(${code})`;
     },
   }),
-  {
-    id: 'stack-group-node',
-    title: 'Stack',
-    category: 'Instruments',
-    icon: 'Layers',
-    menuHidden: true,
-    order: 50,
-    defaults: {},
-    generatePattern: (_data, input) => input,
-  },
 ];
 
 export const nodeDefinitions: Record<string, NodeDefinition> = Object.fromEntries(
@@ -325,9 +314,7 @@ function createNodeComponent(definition: NodeDefinition) {
 export const nodeTypes = Object.fromEntries(
   Object.values(nodeDefinitions).map((definition) => [
     definition.id,
-    definition.id === 'stack-group-node'
-      ? StackGroupNode
-      : createNodeComponent(definition),
+    createNodeComponent(definition),
   ]),
 );
 
@@ -350,9 +337,6 @@ export function createNodeByType({
     id,
     type,
     position,
-    ...(type === 'stack-group-node'
-      ? { style: { width: 440, height: 280 } }
-      : {}),
     data: data ?? {
       ...defaults,
       title,

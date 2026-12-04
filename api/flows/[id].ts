@@ -49,7 +49,7 @@ export async function GET(request: Request): Promise<Response> {
   }
 
   const query = new URLSearchParams({
-    select: 'id,created_at,state,summary,thumb_url',
+    select: 'id,created_at,name,state,summary,thumb_url',
     id: `eq.${id}`,
     limit: '1',
   });
@@ -65,6 +65,7 @@ export async function GET(request: Request): Promise<Response> {
   const rows = (await res.json()) as {
     id: number;
     created_at: string;
+    name: string;
     state: unknown;
     summary: string;
     thumb_url: string;

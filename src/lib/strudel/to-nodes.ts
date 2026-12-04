@@ -12,7 +12,6 @@ import {
 } from './calls';
 import { expressionControls } from './expression-controls';
 import { hasMiniSyntax, parseMiniNotation } from './mini-notation';
-import { sortNodesParentsFirst } from '../graph-utils';
 import { nanoid } from 'nanoid';
 import type { Edge } from '@xyflow/react';
 import type { AppNode } from '@/components/nodes/types';
@@ -25,16 +24,13 @@ import {
 type Built = {
   nodes: AppNode[];
   edges: Edge[];
-  sinkId: string;
+  sinkIds: string[];
   width: number;
   height: number;
 };
 
 const H_GAP = 48;
 const V_GAP = 24;
-const PAD_X = 24;
-const PAD_TOP = 52;
-const PAD_BOTTOM = 24;
 
 function isSoundCall(part: PatternPart): string | undefined {
   const c = part.call;
@@ -183,7 +179,7 @@ export function codeToNodes(
       return {
         nodes: [{ id, type, position: { x: 0, y: 0 }, data }],
         edges: [],
-        sinkId: id,
+        sinkIds: [id],
         width: size.width,
         height: size.height,
       };
@@ -194,7 +190,10 @@ export function codeToNodes(
     const newEdges: Edge[] = [];
     upstreams.forEach(({ subtree, handle }, i) => {
       placed.push(...shiftRoots(subtree.nodes, 0, leftH));
-      newEdges.push(...subtree.edges, makeEdge(subtree.sinkId, id, handle));
+      newEdges.push(
+        ...subtree.edges,
+        ...subtree.sinkIds.map((sinkId) => makeEdge(sinkId, id, handle)),
+      );
       leftW = Math.max(leftW, subtree.width);
       leftH += subtree.height + (i < upstreams.length - 1 ? V_GAP : 0);
     });
@@ -202,44 +201,36 @@ export function codeToNodes(
     return {
       nodes: [...placed, { id, type, position: { x: leftW + H_GAP, y: Math.round((height - size.height) / 2) }, data }],
       edges: newEdges,
-      sinkId: id,
+      sinkIds: [id],
       width: leftW + H_GAP + size.width,
       height,
     };
   }
 
   function build(part: PatternPart, argumentBranch = false): Built {
-    // 1. stack(...) -> Sub-Flow Stack frame
+    // 1. stack(...) -> parallel lanes (multiple sinks wired into downstream or top-level)
     if (part.call?.name === 'stack' && part.inputs.length > 0) {
       if (part.inputs.length === 1) return build(part.inputs[0], argumentBranch);
-      const groupId = nextId();
       const children = part.inputs.map((inp) => build(inp, argumentBranch));
-      let y = PAD_TOP;
+      let y = 0;
       let maxW = 0;
       const childNodes: AppNode[] = [];
       const childEdges: Edge[] = [];
+      const sinkIds: string[] = [];
       for (const child of children) {
         maxW = Math.max(maxW, child.width);
-        for (const item of child.nodes) {
-          childNodes.push(
-            item.parentId
-              ? item
-              : { ...item, parentId: groupId, position: { x: item.position.x + PAD_X, y: item.position.y + y } },
-          );
-        }
+        childNodes.push(...shiftRoots(child.nodes, 0, y));
         childEdges.push(...child.edges);
+        sinkIds.push(...child.sinkIds);
         y += child.height + V_GAP;
       }
-      const width = Math.max(320, maxW + PAD_X * 2);
-      const height = Math.max(200, y - V_GAP + PAD_BOTTOM);
-      const group: AppNode = {
-        id: groupId,
-        type: 'stack-group-node',
-        position: { x: 0, y: 0 },
-        style: { width, height },
-        data: { title: part.label || 'Stack', icon: 'Layers', state },
+      return {
+        nodes: childNodes,
+        edges: childEdges,
+        sinkIds,
+        width: maxW,
+        height: Math.max(0, y - V_GAP),
       };
-      return { nodes: [group, ...childNodes], edges: childEdges, sinkId: groupId, width, height };
     }
 
     // 2. Pitched chord progression -> sequential Chord nodes
@@ -260,7 +251,7 @@ export function codeToNodes(
         x += size.width + H_GAP;
         maxH = Math.max(maxH, size.height);
       });
-      return { nodes: builtNodes, edges: builtEdges, sinkId: prevId, width: x - H_GAP, height: maxH };
+      return { nodes: builtNodes, edges: builtEdges, sinkIds: [prevId], width: x - H_GAP, height: maxH };
     }
 
     // 2b. Scale call -> Scale node
@@ -388,28 +379,34 @@ export function codeToNodes(
   }
 
   const patternY = utilH > 0 ? originY + utilH + 32 : originY;
-  let sinkId: string | null = null;
+  let sinkIds: string[] = [];
 
   if (pattern) {
     const built = build(pattern);
     const placed = shiftRoots(built.nodes, originX, patternY);
-    sinkId = built.sinkId;
-    if (setup) {
-      for (const item of placed) if (item.id === sinkId) item.data.setup = setup;
+    sinkIds = built.sinkIds;
+    if (setup && sinkIds[0]) {
+      for (const item of placed) if (item.id === sinkIds[0]) item.data.setup = setup;
     }
     createdNodes.push(...placed);
     createdEdges.push(...built.edges);
   }
 
-  const finalCreated = sortNodesParentsFirst(createdNodes);
   return {
     ...(cps === undefined ? {} : { cpm: String(Number((cps * 60 * beatsPerCycle).toFixed(8))) }),
     ...(metadata && (metadata.title || metadata.author) ? { metadata } : {}),
-    nodes: sortNodesParentsFirst(nodes.flatMap((n) => (n.id === node.id ? finalCreated : [n]))),
+    nodes: nodes.flatMap((n) => (n.id === node.id ? createdNodes : [n])),
     edges: [
       ...createdEdges,
       ...edges.flatMap((e) =>
-        e.source === node.id && sinkId ? { ...e, source: sinkId, sourceHandle: null } : e,
+        e.source === node.id && sinkIds.length
+          ? sinkIds.map((id, idx) => ({
+              ...e,
+              id: idx === 0 ? e.id : nanoid(),
+              source: id,
+              sourceHandle: null,
+            }))
+          : [e],
       ),
     ],
   };

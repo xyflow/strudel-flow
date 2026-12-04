@@ -3,10 +3,15 @@
 create table if not exists public.flows (
   id bigint generated always as identity primary key,
   created_at timestamptz not null default now(),
+  name text not null default '',
   state jsonb not null,
   summary text not null default '',
   thumb_url text not null default ''
 );
+
+-- Safe migration if you already created public.flows earlier:
+alter table public.flows
+  add column if not exists name text not null default '';
 
 alter table public.flows enable row level security;
 

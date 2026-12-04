@@ -1,10 +1,35 @@
 import process from 'node:process';
 import { Buffer } from 'node:buffer';
+import {
+  RegExpMatcher,
+  englishDataset,
+  englishRecommendedTransformers,
+} from 'obscenity';
 
 const MAX_STATE_BYTES = 150_000;
 const MAX_THUMB_BYTES = 350_000;
+const MAX_NAME_LENGTH = 48;
 const DEFAULT_LIMIT = 24;
 const MAX_LIMIT = 48;
+
+const profanityMatcher = new RegExpMatcher({
+  ...englishDataset.build(),
+  ...englishRecommendedTransformers,
+});
+
+function sanitizeName(raw: unknown): { value: string; error?: string } {
+  if (typeof raw !== 'string') return { value: '' };
+  const cleaned = raw
+    .replace(/[\p{Cc}\p{Cf}]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_NAME_LENGTH);
+  if (!cleaned) return { value: '' };
+  if (/https?:\/\/|www\./i.test(cleaned) || profanityMatcher.hasMatch(cleaned)) {
+    return { value: '', error: 'Please choose a different name.' };
+  }
+  return { value: cleaned };
+}
 
 function getSupabaseConfig() {
   const url = (
@@ -76,7 +101,7 @@ export async function GET(request: Request): Promise<Response> {
   const idsParam = searchParams.get('ids');
 
   const query = new URLSearchParams({
-    select: 'id,created_at,summary,thumb_url',
+    select: 'id,created_at,name,summary,thumb_url',
     order: 'id.desc',
     limit: String(limit + 1),
   });
@@ -109,6 +134,7 @@ export async function GET(request: Request): Promise<Response> {
   const rows = (await res.json()) as {
     id: number;
     created_at: string;
+    name: string;
     summary: string;
     thumb_url: string;
   }[];
@@ -131,6 +157,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   let body: {
+    name?: unknown;
     state?: unknown;
     summary?: unknown;
     thumbnail?: unknown;
@@ -139,6 +166,11 @@ export async function POST(request: Request): Promise<Response> {
     body = (await request.json()) as typeof body;
   } catch {
     return jsonResponse({ error: 'Invalid JSON body.' }, 400);
+  }
+
+  const parsedName = sanitizeName(body.name);
+  if (parsedName.error) {
+    return jsonResponse({ error: parsedName.error }, 400);
   }
 
   if (!isValidFlowState(body.state)) {
@@ -185,6 +217,7 @@ export async function POST(request: Request): Promise<Response> {
       Prefer: 'return=representation',
     }),
     body: JSON.stringify({
+      name: parsedName.value,
       state: body.state,
       summary,
       thumb_url: '',
@@ -198,6 +231,7 @@ export async function POST(request: Request): Promise<Response> {
   const inserted = (await insertRes.json()) as {
     id: number;
     created_at: string;
+    name: string;
     summary: string;
     thumb_url: string;
   }[];
@@ -239,6 +273,7 @@ export async function POST(request: Request): Promise<Response> {
     {
       id: created.id,
       created_at: created.created_at,
+      name: created.name,
       summary: created.summary,
       thumb_url: thumbUrl,
     },

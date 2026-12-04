@@ -44,6 +44,9 @@ export function EditorToolbar({
   const error = useAppStore((state) => state.error);
   const setError = useAppStore((state) => state.setError);
 
+  const [shareOpen, setShareOpen] = useState(false);
+  const [flowName, setFlowName] = useState('');
+  const [shareError, setShareError] = useState<string | null>(null);
   const [keeping, setKeeping] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState(false);
@@ -58,13 +61,16 @@ export function EditorToolbar({
   const handleKeep = async () => {
     if (keeping || !hasNodes) return;
     setKeeping(true);
+    setShareError(null);
     setError(null);
     try {
       const state = capturePatch();
       const nodes = useAppStore.getState().nodes;
       const thumbnail = await captureFlowThumbnail(nodes);
-      const kept = await keepFlow(state, thumbnail);
+      const kept = await keepFlow(state, thumbnail, flowName);
       markFlowKept(kept.id);
+      setShareOpen(false);
+      setFlowName('');
       onNavigate(`/${kept.id}`);
       const shareUrl = `${window.location.origin}/${kept.id}`;
       try {
@@ -74,7 +80,9 @@ export function EditorToolbar({
         showNotice(`Shared No. ${kept.id}`);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not share flow.');
+      setShareError(
+        err instanceof Error ? err.message : 'Could not share flow.',
+      );
     } finally {
       setKeeping(false);
     }
@@ -115,21 +123,6 @@ export function EditorToolbar({
             dangerouslySetInnerHTML={{ __html: logo }}
           />
         </a>
-        {flowId !== null && (
-          <button
-            type="button"
-            onClick={handleCopyFlowLink}
-            title="Copy share link"
-            className="nodrag inline-flex h-8 items-center gap-1.5 rounded-md border border-border/70 bg-card/95 px-2.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
-          >
-            <span>No. {flowId.toLocaleString()}</span>
-            {copiedId ? (
-              <Check className="size-3 text-primary" />
-            ) : (
-              <Copy className="size-3" />
-            )}
-          </button>
-        )}
       </Panel>
 
       <Panel
@@ -219,20 +212,90 @@ export function EditorToolbar({
         position="top-right"
         className="m-4! flex items-center gap-1 rounded-md border border-border/60 bg-card p-1 sm:m-6!"
       >
-        <button
-          type="button"
-          onClick={handleKeep}
-          disabled={!hasNodes || keeping}
-          title="Share flow and copy link"
-          className="nodrag inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+        {flowId !== null && (
+          <button
+            type="button"
+            onClick={handleCopyFlowLink}
+            title="Copy share link"
+            className="nodrag inline-flex h-8 items-center gap-1.5 rounded-md border border-border/60 bg-background/60 px-2.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
+          >
+            <span>No. {flowId.toLocaleString()}</span>
+            {copiedId ? (
+              <Check className="size-3 text-primary" />
+            ) : (
+              <Copy className="size-3" />
+            )}
+          </button>
+        )}
+        <Popover
+          open={shareOpen}
+          onOpenChange={(open) => {
+            setShareOpen(open);
+            if (open) setShareError(null);
+          }}
         >
-          {keeping ? (
-            <Loader2 className="size-3.5 animate-spin" />
-          ) : (
-            <Share2 className="size-3.5" />
-          )}
-          <span>Share</span>
-        </button>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              disabled={!hasNodes}
+              title="Share flow and copy link"
+              className="nodrag inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Share2 className="size-3.5" />
+              <span>Share</span>
+            </button>
+          </PopoverTrigger>
+          <PopoverContent
+            side="bottom"
+            align="end"
+            sideOffset={12}
+            className="w-68 rounded-lg p-3 shadow-lg"
+          >
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void handleKeep();
+              }}
+              className="flex flex-col gap-2.5"
+            >
+              <input
+                type="text"
+                autoFocus
+                maxLength={48}
+                placeholder="Name your flow (optional)"
+                aria-label="Flow name (optional)"
+                value={flowName}
+                onChange={(event) => {
+                  setFlowName(event.target.value);
+                  if (shareError) setShareError(null);
+                }}
+                className="nodrag h-9 w-full rounded-md border border-border bg-background/60 px-2.5 text-xs text-foreground outline-none placeholder:text-muted-foreground/60 focus:border-primary/60 focus:ring-1 focus:ring-primary/30"
+              />
+              {shareError && (
+                <p role="alert" className="text-[11px] text-destructive">
+                  {shareError}
+                </p>
+              )}
+              <button
+                type="submit"
+                disabled={keeping || !hasNodes}
+                className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+              >
+                {keeping ? (
+                  <>
+                    <Loader2 className="size-3.5 animate-spin" />
+                    <span>Sharing…</span>
+                  </>
+                ) : (
+                  <>
+                    <Share2 className="size-3.5" />
+                    <span>Share & copy link</span>
+                  </>
+                )}
+              </button>
+            </form>
+          </PopoverContent>
+        </Popover>
 
         <ControlButton
           title="Gallery"

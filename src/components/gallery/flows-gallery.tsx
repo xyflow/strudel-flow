@@ -260,21 +260,28 @@ export function FlowsGallery({
                         )}
                       </div>
                       <div className="mt-2 flex items-baseline justify-between gap-2">
-                        <span className="font-mono text-xs font-medium text-foreground group-hover:text-primary">
-                          No. {item.id.toLocaleString()}
+                        <span className="truncate text-xs font-medium text-foreground group-hover:text-primary">
+                          {item.name || (
+                            <span className="font-mono">
+                              No. {item.id.toLocaleString()}
+                            </span>
+                          )}
                         </span>
                         <time
                           dateTime={item.created_at}
-                          className="font-mono text-[11px] text-muted-foreground"
+                          className="shrink-0 font-mono text-[11px] text-muted-foreground"
                         >
                           {formatFlowTime(item.created_at)}
                         </time>
                       </div>
-                      {item.summary && (
-                        <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
-                          {item.summary}
-                        </p>
-                      )}
+                      <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                        {item.name && (
+                          <span className="mr-1.5 font-mono">
+                            No. {item.id.toLocaleString()} ·
+                          </span>
+                        )}
+                        {item.summary}
+                      </p>
                     </a>
                   </li>
                 ))}
