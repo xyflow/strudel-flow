@@ -38,6 +38,12 @@ function editing(target: EventTarget | null) {
 export function useNodeClipboard() {
   const { screenToFlowPosition } = useReactFlow();
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!error) return;
+    const timer = window.setTimeout(() => setError(''), 3500);
+    return () => window.clearTimeout(timer);
+  }, [error]);
   useEffect(() => {
     const copy = (event: ClipboardEvent) => {
       if (
@@ -68,7 +74,6 @@ export function useNodeClipboard() {
             selection.nodes,
             selection.edges,
             state.cpm,
-            state.bpc,
             { clipboard: true, fragment, includeTempo: !fragment },
           );
           if (!fragment) {
@@ -146,7 +151,6 @@ export function useNodeClipboard() {
         const graph = codeToNodes(
           fragment ? `__flow_input__${code}` : code,
           point,
-          Number(state.bpc) || 4,
         );
         const sentinel = fragment
           ? graph.nodes.find(

@@ -32,6 +32,7 @@ export type StrudelCall = {
   args: CallValue[];
   enabled?: boolean;
   rawStrings?: number[];
+  colonArgs?: boolean;
 };
 export type SimpleNode = Record<string, CallValue>;
 export const signals = [
@@ -105,9 +106,12 @@ export function serializeCalls(calls: StrudelCall[], input = '') {
     input,
     ...calls
       .filter((call) => call.enabled !== false)
-      .map(({ name, args, rawStrings }) => {
-        if (!/^[a-zA-Z_$][\w$]*(?:\.[a-zA-Z_$][\w$]*)*$/.test(name))
-          throw new Error('Invalid Strudel function name.');
+      .map(({ name, args, rawStrings, colonArgs }) => {
+        if (!/^[a-zA-Z_$][\w$]*(?:\.[a-zA-Z_$][\w$]*)*$/.test(name)) return '';
+        if (colonArgs) {
+          const joined = args.map((v) => String(v)).join(':');
+          return `${name}(${JSON.stringify(joined)})`;
+        }
         const argumentsCode = args.map((value, index) =>
           rawStrings?.includes(index)
             ? serializeLiteral(value)

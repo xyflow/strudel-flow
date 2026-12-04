@@ -172,6 +172,61 @@ export const HYDRA_COLORS: HydraOpSpec[] = [
       { key: 'tolerance', label: 'tol', default: 0.04, min: 0, max: 1, step: 0.02 },
     ],
   },
+  {
+    name: 'shift',
+    label: 'shift',
+    kind: 'color',
+    params: [
+      { key: 'r', label: 'r', default: 0.5, min: -1, max: 1, step: 0.02 },
+      { key: 'g', label: 'g', default: 0, min: -1, max: 1, step: 0.02 },
+      { key: 'b', label: 'b', default: 0, min: -1, max: 1, step: 0.02 },
+      { key: 'a', label: 'a', default: 0, min: -1, max: 1, step: 0.02 },
+    ],
+  },
+  {
+    name: 'sum',
+    label: 'sum',
+    kind: 'color',
+    params: [
+      { key: 'scale', label: 'scale', default: 1, min: 0, max: 4, step: 0.05 },
+    ],
+  },
+  {
+    name: 'r',
+    label: 'r',
+    kind: 'color',
+    params: [
+      { key: 'scale', label: 'scale', default: 1, min: 0, max: 4, step: 0.05 },
+      { key: 'offset', label: 'offset', default: 0, min: -1, max: 1, step: 0.02 },
+    ],
+  },
+  {
+    name: 'g',
+    label: 'g',
+    kind: 'color',
+    params: [
+      { key: 'scale', label: 'scale', default: 1, min: 0, max: 4, step: 0.05 },
+      { key: 'offset', label: 'offset', default: 0, min: -1, max: 1, step: 0.02 },
+    ],
+  },
+  {
+    name: 'b',
+    label: 'b',
+    kind: 'color',
+    params: [
+      { key: 'scale', label: 'scale', default: 1, min: 0, max: 4, step: 0.05 },
+      { key: 'offset', label: 'offset', default: 0, min: -1, max: 1, step: 0.02 },
+    ],
+  },
+  {
+    name: 'a',
+    label: 'a',
+    kind: 'color',
+    params: [
+      { key: 'scale', label: 'scale', default: 1, min: 0, max: 4, step: 0.05 },
+      { key: 'offset', label: 'offset', default: 0, min: -1, max: 1, step: 0.02 },
+    ],
+  },
 ];
 
 export const HYDRA_GEOMETRY: HydraOpSpec[] = [
@@ -236,6 +291,17 @@ export const HYDRA_GEOMETRY: HydraOpSpec[] = [
     params: [
       { key: 'reps', label: 'reps', default: 3, min: 1, max: 16, step: 1 },
       { key: 'offset', label: 'offset', default: 0, min: -2, max: 2, step: 0.05 },
+    ],
+  },
+  {
+    name: 'scroll',
+    label: 'scroll',
+    kind: 'geometry',
+    params: [
+      { key: 'scrollX', label: 'x', default: 0.5, min: -20, max: 20, step: 0.1 },
+      { key: 'scrollY', label: 'y', default: 0.5, min: -20, max: 20, step: 0.1 },
+      { key: 'speedX', label: 'speedX', default: 0, min: -2, max: 2, step: 0.05 },
+      { key: 'speedY', label: 'speedY', default: 0, min: -2, max: 2, step: 0.05 },
     ],
   },
   {
@@ -317,6 +383,58 @@ export const HYDRA_MODS: HydraOpSpec[] = [
     ],
   },
   {
+    name: 'modulateRepeat',
+    label: 'modRepeat',
+    kind: 'mod',
+    takesTexture: true,
+    params: [
+      { key: 'repeatX', label: 'x', default: 3, min: 1, max: 16, step: 1 },
+      { key: 'repeatY', label: 'y', default: 3, min: 1, max: 16, step: 1 },
+      { key: 'offsetX', label: 'offX', default: 0.5, min: -2, max: 2, step: 0.05 },
+      { key: 'offsetY', label: 'offY', default: 0.5, min: -2, max: 2, step: 0.05 },
+    ],
+  },
+  {
+    name: 'modulateRepeatX',
+    label: 'modRepX',
+    kind: 'mod',
+    takesTexture: true,
+    params: [
+      { key: 'reps', label: 'reps', default: 3, min: 1, max: 16, step: 1 },
+      { key: 'offset', label: 'offset', default: 0.5, min: -2, max: 2, step: 0.05 },
+    ],
+  },
+  {
+    name: 'modulateRepeatY',
+    label: 'modRepY',
+    kind: 'mod',
+    takesTexture: true,
+    params: [
+      { key: 'reps', label: 'reps', default: 3, min: 1, max: 16, step: 1 },
+      { key: 'offset', label: 'offset', default: 0.5, min: -2, max: 2, step: 0.05 },
+    ],
+  },
+  {
+    name: 'modulateScrollX',
+    label: 'modScrollX',
+    kind: 'mod',
+    takesTexture: true,
+    params: [
+      { key: 'scrollX', label: 'scroll', default: 0.5, min: -10, max: 10, step: 0.1 },
+      { key: 'speed', label: 'speed', default: 0, min: -2, max: 2, step: 0.05 },
+    ],
+  },
+  {
+    name: 'modulateScrollY',
+    label: 'modScrollY',
+    kind: 'mod',
+    takesTexture: true,
+    params: [
+      { key: 'scrollY', label: 'scroll', default: 0.5, min: -10, max: 10, step: 0.1 },
+      { key: 'speed', label: 'speed', default: 0, min: -2, max: 2, step: 0.05 },
+    ],
+  },
+  {
     name: 'diff',
     label: 'diff',
     kind: 'mod',
@@ -393,7 +511,6 @@ export const HYDRA_NODE_TYPES = new Set([
   'hydra-color-node',
   'hydra-geometry-node',
   'hydra-mod-node',
-  'hydra-out-node',
   'hydra-node',
 ]);
 

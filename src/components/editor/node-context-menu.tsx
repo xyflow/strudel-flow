@@ -144,11 +144,11 @@ export function NodeContextMenu({
             return (
               <RadialMenuSubItem
                 key={node.id}
-                aria-label={`Add ${node.title}`}
+                aria-label={`Add ${node.menuLabel}`}
                 icon={<NodeIcon aria-hidden="true" />}
                 onSelect={() => addNode(node.id)}
               >
-                {node.title}
+                {node.menuLabel}
               </RadialMenuSubItem>
             );
           })}

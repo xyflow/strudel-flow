@@ -27,20 +27,7 @@ export function compileHydraGraph(
   const internalEdges = edges.filter(
     (edge) => ids.has(edge.source) && ids.has(edge.target),
   );
-
-  let ordered: AppNode[];
-  try {
-    ordered = orderPatternNodes(hydraNodes, internalEdges);
-  } catch {
-    return {
-      active: false,
-      code: '',
-      opacity: 0.45,
-      ownerNodeIds: hydraNodes
-        .filter((n) => n.type === 'hydra-out-node' || n.type === 'hydra-node')
-        .map((n) => n.id),
-    };
-  }
+  const ordered = orderPatternNodes(hydraNodes, internalEdges);
 
   const exprs = new Map<string, string>();
   const statements: string[] = [];
@@ -89,31 +76,11 @@ export function compileHydraGraph(
         continue;
       }
       if (!texture) {
-        // Pass through cleanly until second input is connected
         exprs.set(node.id, primary);
         continue;
       }
       const call = formatHydraCall(op, params, { textureInput: texture });
       exprs.set(node.id, `${primary}.${call}`);
-      continue;
-    }
-
-    if (node.type === 'hydra-out-node') {
-      if (node.data.state === 'paused') continue;
-      ownerNodeIds.push(node.id);
-      if (
-        typeof node.data.opacity === 'number' &&
-        Number.isFinite(node.data.opacity)
-      ) {
-        opacity = node.data.opacity;
-      }
-      const buffer = String(node.data.buffer ?? 'o0');
-      if (primary) {
-        hasActiveOutput = true;
-        statements.push(
-          buffer === 'o0' ? `${primary}.out()` : `${primary}.out(${buffer})`,
-        );
-      }
       continue;
     }
 
@@ -134,26 +101,20 @@ export function compileHydraGraph(
     }
   }
 
-  // Auto-output any Hydra sink chain that isn't already wired into an Output node
+  // Auto-output the active Hydra sink chain
   if (!hasActiveOutput) {
-    const explicitOutExists = hydraNodes.some(
-      (n) => n.type === 'hydra-out-node' || n.type === 'hydra-node',
+    const sinks = ordered.filter(
+      (node) =>
+        node.type !== 'hydra-node' &&
+        node.data.state !== 'paused' &&
+        !internalEdges.some((edge) => edge.source === node.id),
     );
-    if (!explicitOutExists) {
-      const sinks = ordered.filter(
-        (node) =>
-          node.type !== 'hydra-out-node' &&
-          node.type !== 'hydra-node' &&
-          node.data.state !== 'paused' &&
-          !internalEdges.some((edge) => edge.source === node.id),
-      );
-      const lastSink = sinks[sinks.length - 1];
-      const expr = lastSink ? exprs.get(lastSink.id) : '';
-      if (lastSink && expr) {
-        hasActiveOutput = true;
-        ownerNodeIds.push(lastSink.id);
-        statements.push(`${expr}.out()`);
-      }
+    const lastSink = sinks[sinks.length - 1];
+    const expr = lastSink ? exprs.get(lastSink.id) : '';
+    if (lastSink && expr) {
+      hasActiveOutput = true;
+      ownerNodeIds.push(lastSink.id);
+      statements.push(`${expr}.out()`);
     }
   }
 

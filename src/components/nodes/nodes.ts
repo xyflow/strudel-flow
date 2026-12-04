@@ -14,8 +14,8 @@ import { CodeControls } from './shared/code-controls';
 import { CallControls } from './effects/shared/call-controls';
 import { PadNode } from './instruments/pad/pad-node';
 import { generatePattern as generatePad, type PadData } from './instruments/pad/pad';
-import { ChordNode } from './instruments/chord/chord-node';
-import { generatePattern as generateChord, type ChordData } from './instruments/chord/chord';
+import { ChordPadNode } from './instruments/pad/chord-pad-node';
+import { generateChordPattern, type ChordPadData } from './instruments/pad/chords';
 import { SynthSelectNode } from './sounds/synth-select/synth-select-node';
 import { generatePattern as generateSound, type VoiceData } from './sounds/synth-select/synth-select';
 import { SamplesControls, type SamplesData } from './sounds/samples/samples-controls';
@@ -32,7 +32,6 @@ import {
   HydraSourceControls,
   type HydraOpData,
 } from './visuals/hydra-op-controls';
-import { HydraOutControls, type HydraOutData } from './visuals/hydra-out-controls';
 import {
   DEFAULT_HYDRA_CODE,
   HydraNodeControls,
@@ -125,42 +124,40 @@ function callNode(
 }
 
 const ALL_NODES: NodeDefinition[] = [
-  // Instruments
+  // Sounds
   customNode<PadData>({
     id: 'pad-node',
     title: 'Pad',
-    category: 'Instruments',
+    category: 'Sounds',
     icon: 'Grid3x3',
-    order: 4,
+    order: 1,
     component: PadNode,
     generate: generatePad,
   }),
-  customNode<ChordData>({
+  customNode<ChordPadData>({
     id: 'chord-node',
     title: 'Chords',
-    category: 'Instruments',
+    category: 'Sounds',
     icon: 'Music2',
-    order: 5,
-    component: ChordNode,
-    generate: generateChord,
+    order: 2,
+    component: ChordPadNode,
+    generate: generateChordPattern,
   }),
-
-  // Sounds
   customNode<VoiceData>({
     id: 'synth-select-node',
     title: 'Sound',
-    category: 'Synths',
+    category: 'Sounds',
     icon: 'AudioWaveform',
-    order: 9,
+    order: 3,
     component: SynthSelectNode,
     generate: generateSound,
   }),
   customNode<SamplesData>({
     id: 'samples-node',
     title: 'Samples',
-    category: 'Synths',
+    category: 'Sounds',
     icon: 'Library',
-    order: 10,
+    order: 4,
     component: SamplesControls,
     generate: ({ selected }, input) => {
       if (!selected) return input;
@@ -249,37 +246,25 @@ const ALL_NODES: NodeDefinition[] = [
     component: HydraModControls,
     generate: (_values, input) => input,
   }),
-  customNode<HydraOutData>({
-    id: 'hydra-out-node',
-    title: 'Output',
-    category: 'Visuals',
-    icon: 'Monitor',
-    order: 5,
-    defaults: { buffer: 'o0', opacity: 0.45 },
-    component: HydraOutControls,
-    generate: (_values, input) => input,
-  }),
   customNode<HydraData>({
     id: 'hydra-node',
-    title: 'Hydra Code',
+    title: 'Hydra',
     category: 'Visuals',
     icon: 'Code',
-    order: 6,
-    menuHidden: true,
+    order: 5,
     defaults: { code: DEFAULT_HYDRA_CODE, opacity: 0.45 },
     component: HydraNodeControls,
     generate: (_values, input) => input,
   }),
 
-  // Hidden paste/system nodes
-  callNode('effect-call-node', { gain: 1 }, { category: 'Audio Effects', menuHidden: true }),
+  // Strudel code node (available under Sounds) & hidden effect call node
   customNode<{ expression?: string }>({
     id: 'expression-node',
     title: 'Strudel',
-    category: 'Instruments',
+    category: 'Sounds',
     icon: 'Code',
-    menuHidden: true,
-    defaults: { expression: '' },
+    order: 5,
+    defaults: { expression: 'note("c4 e4 g4 b4").s("piano")' },
     component: CodeControls,
     generate: ({ expression }, input) => {
       const code = (expression ?? '').trim().replace(/\n\s*\./g, '.');
@@ -288,6 +273,7 @@ const ALL_NODES: NodeDefinition[] = [
       return `(${code})`;
     },
   }),
+  callNode('effect-call-node', { gain: 1 }, { category: 'Audio Effects', menuHidden: true }),
 ];
 
 export const nodeDefinitions: Record<string, NodeDefinition> = Object.fromEntries(

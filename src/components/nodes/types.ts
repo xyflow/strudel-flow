@@ -2,11 +2,7 @@ import type { Node, NodeProps } from '@xyflow/react';
 import type { ReactNode } from 'react';
 import type { iconMapping } from '@/data/icon-mapping';
 
-export type NodeCategory =
-  | 'Instruments'
-  | 'Synths'
-  | 'Audio Effects'
-  | 'Visuals';
+export type NodeCategory = 'Sounds' | 'Audio Effects' | 'Visuals';
 
 export type WorkflowNodeData = {
   title?: string;

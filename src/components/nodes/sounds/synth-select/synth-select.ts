@@ -1,6 +1,12 @@
 import { serializeLiteral } from '@/lib/strudel/calls';
 
-export type VoiceData = { sound?: string; signal?: string; soundCall?: string; rawSound?: boolean };
+export type VoiceData = {
+  sound?: string;
+  bank?: string;
+  signal?: string;
+  soundCall?: string;
+  rawSound?: boolean;
+};
 
 export const DEFAULT_SOUND = '';
 
@@ -9,5 +15,7 @@ export function generatePattern(data: VoiceData, strudelString: string) {
   if (!data.sound) return strudelString;
 
   const soundCall = `${data.soundCall === 's' ? 's' : 'sound'}(${data.rawSound ? serializeLiteral(data.sound) : JSON.stringify(data.sound)})`;
-  return strudelString ? `${strudelString}.${soundCall}` : soundCall;
+  const base = strudelString ? `${strudelString}.${soundCall}` : soundCall;
+  const bank = data.bank?.trim();
+  return bank ? `${base}.bank(${JSON.stringify(bank)})` : base;
 }

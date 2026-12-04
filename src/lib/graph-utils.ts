@@ -24,8 +24,12 @@ export function orderPatternNodes(nodes: AppNode[], edges: Edge[]): AppNode[] {
       if (remaining === 0) ready.push(byId.get(edge.target)!);
     }
   }
-  if (ordered.length !== nodes.length)
-    throw new Error('Pattern chains cannot contain circular connections.');
+  if (ordered.length !== nodes.length) {
+    const seen = new Set(ordered.map((node) => node.id));
+    for (const node of nodes) {
+      if (!seen.has(node.id)) ordered.push(node);
+    }
+  }
   return ordered;
 }
 

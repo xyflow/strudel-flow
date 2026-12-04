@@ -10,6 +10,7 @@ declare module '@strudel/web' {
   export function initStrudel(options?: {
     prebake?: () => Promise<void> | void;
   }): Promise<StrudelSession>;
+  export function getAudioContext(): AudioContext;
   export function evaluate(code: string): Promise<unknown>;
   export function hush(): void;
   export function samples(

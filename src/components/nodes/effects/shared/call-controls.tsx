@@ -6,6 +6,30 @@ import {
   type StrudelCall,
 } from '@/lib/strudel/calls';
 
+const MULTI_ARG_LABELS: Record<string, string[]> = {
+  euclid: ['pulses', 'steps'],
+  euclidRot: ['pulses', 'steps', 'rot'],
+  rib: ['offset', 'cycles'],
+  ribbon: ['offset', 'cycles'],
+  diode: ['drive', 'gain'],
+  asym: ['drive', 'gain'],
+  soft: ['drive', 'gain'],
+  hard: ['drive', 'gain'],
+  cubic: ['drive', 'gain'],
+  fold: ['drive', 'gain'],
+  sinefold: ['drive', 'gain'],
+  chebyshev: ['drive', 'gain'],
+  dist: ['drive', 'gain'],
+  distort: ['drive', 'gain'],
+};
+
+function argLabel(call: StrudelCall, argIndex: number): string {
+  if (call.args.length === 1) return call.name;
+  const labels = MULTI_ARG_LABELS[call.name];
+  if (labels?.[argIndex]) return labels[argIndex];
+  return `${call.name} ${argIndex + 1}`;
+}
+
 export function CallControls({
   calls,
   onChange,
@@ -26,32 +50,36 @@ export function CallControls({
     );
   };
 
-  const singleNumeric = calls.every(
+  const allNumeric = calls.every(
     (call) =>
-      call.args.length === 1 &&
-      typeof call.args[0] === 'number' &&
-      Number.isFinite(call.args[0]),
+      call.args.length >= 1 &&
+      call.args.every(
+        (arg) => typeof arg === 'number' && Number.isFinite(arg),
+      ),
   );
 
-  if (singleNumeric) {
+  if (allNumeric) {
     return (
       <div className="flex flex-wrap justify-center gap-4 px-4 pt-1 pb-5">
-        {calls.map((call, callIndex) => {
-          const value = call.args[0] as number;
-          const range = callKnobRange(call.name, value);
-          return (
-            <ParameterKnob
-              key={`${call.name}-${callIndex}`}
-              label={call.name}
-              value={value}
-              min={range.min}
-              max={range.max}
-              step={range.step}
-              format={(n) => String(Number(n.toFixed(3)))}
-              onChange={(n) => updateArg(callIndex, 0, n)}
-            />
-          );
-        })}
+        {calls.flatMap((call, callIndex) =>
+          call.args.map((arg, argIndex) => {
+            const value = arg as number;
+            const label = argLabel(call, argIndex);
+            const range = callKnobRange(label, value);
+            return (
+              <ParameterKnob
+                key={`${call.name}-${callIndex}-${argIndex}`}
+                label={label}
+                value={value}
+                min={range.min}
+                max={range.max}
+                step={range.step}
+                format={(n) => String(Number(n.toFixed(3)))}
+                onChange={(n) => updateArg(callIndex, argIndex, n)}
+              />
+            );
+          }),
+        )}
       </div>
     );
   }
@@ -62,11 +90,12 @@ export function CallControls({
         call.args.map((arg, argIndex) => {
           const key = `${call.name}-${callIndex}-${argIndex}`;
           if (typeof arg === 'number' && Number.isFinite(arg)) {
-            const range = callKnobRange(call.name, arg);
+            const label = argLabel(call, argIndex);
+            const range = callKnobRange(label, arg);
             return (
               <div key={key} className="flex justify-center">
                 <ParameterKnob
-                  label={call.name}
+                  label={label}
                   value={arg}
                   min={range.min}
                   max={range.max}

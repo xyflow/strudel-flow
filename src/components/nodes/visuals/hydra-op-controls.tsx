@@ -18,8 +18,10 @@ export type HydraOpData = {
 };
 
 const SOURCE_BUFFERS = [
-  { value: 's0', label: 'Strudel (s0)' },
+  { value: 's0', label: 'Audio (s0)' },
   { value: 'o0', label: 'Feedback (o0)' },
+  { value: 'o1', label: 'o1' },
+  { value: 'o2', label: 'o2' },
 ] as const;
 
 export function HydraOpControls({

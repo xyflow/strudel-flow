@@ -31,7 +31,6 @@ type AppState = {
   edges: Edge[];
   theme: string;
   cpm: string;
-  bpc: string;
   pattern: string;
   isPlaying: boolean;
   loadingStatus: string | null;
@@ -40,7 +39,6 @@ type AppState = {
 
 type AppActions = {
   setCpm: (cpm: string) => void;
-  setBpc: (bpc: string) => void;
   setPattern: (pattern: string) => void;
   toggle: () => void;
   ensurePlaying: () => void;
@@ -63,13 +61,11 @@ export const useAppStore = create<AppStore>()((set, get) => ({
   edges: [],
   theme: 'caffeine',
   cpm: '120',
-  bpc: '4',
   pattern: '',
   isPlaying: false,
   loadingStatus: null,
   error: null,
   setCpm: (cpm) => set({ cpm }),
-  setBpc: (bpc) => set({ bpc }),
   setPattern: (pattern) => set({ pattern }),
   toggle: () =>
     set((state) => ({ isPlaying: !state.isPlaying, error: null })),

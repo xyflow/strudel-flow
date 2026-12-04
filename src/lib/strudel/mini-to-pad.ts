@@ -272,6 +272,8 @@ function buildPadData(steps: PadStep[]): PadData {
   };
 }
 
+const TOP_RATE_MOD_RE = /^([*/])(\d+(?:\.\d+)?|\.\d+)$/;
+
 function extractBarsFromVoice(voice: MiniNode): MiniNode[] | null {
   if (voice.mod) return null;
   if (voice.type === 'alt') {
@@ -281,22 +283,71 @@ function extractBarsFromVoice(voice: MiniNode): MiniNode[] | null {
   return [voice];
 }
 
-export function parseDegreeMiniToPads(pattern: string): PadData[] | null {
-  const ast = parseMiniNotation(pattern);
-  if (!ast) return null;
-  const bars = extractBarsFromVoice(ast);
+function extractPadsAndRate(
+  voice: MiniNode,
+  degreeOf?: Map<number, number>,
+): { pads: PadData[]; rate?: number } | null {
+  if (voice.mod) {
+    const match = TOP_RATE_MOD_RE.exec(voice.mod);
+    if (!match) return null;
+    const op = match[1] as '*' | '/';
+    const val = Number(match[2]);
+    if (!Number.isFinite(val) || val <= 0) return null;
+
+    if (voice.type === 'alt') {
+      if (voice.items.length === 0 || voice.items.length > 16) return null;
+      if (op === '*') {
+        // `<a b c ...>*N` steps through k items at N steps/cycle, which is
+        // identical to a k-step Pad `"a b c ..."` sped up by `N / k`.
+        const single = barNodeToPadData(
+          { type: 'seq', items: voice.items },
+          degreeOf,
+        );
+        if (!single) return null;
+        const rate = val / voice.items.length;
+        return Math.abs(rate - 1) < 1e-9
+          ? { pads: [single] }
+          : { pads: [single], rate };
+      }
+      const pads: PadData[] = [];
+      for (const bar of voice.items) {
+        const pad = barNodeToPadData(bar, degreeOf);
+        if (!pad) return null;
+        pads.push(pad);
+      }
+      return pads.length > 0 ? { pads, rate: 1 / val } : null;
+    }
+
+    const pad = barNodeToPadData({ ...voice, mod: undefined }, degreeOf);
+    if (!pad) return null;
+    const rate = op === '*' ? val : 1 / val;
+    return Math.abs(rate - 1) < 1e-9 ? { pads: [pad] } : { pads: [pad], rate };
+  }
+
+  const bars = extractBarsFromVoice(voice);
   if (!bars) return null;
   const pads: PadData[] = [];
   for (const bar of bars) {
-    const pad = barNodeToPadData(bar);
+    const pad = barNodeToPadData(bar, degreeOf);
     if (!pad) return null;
     pads.push(pad);
   }
-  return pads;
+  return pads.length > 0 ? { pads } : null;
+}
+
+export type ParsedDegreePads = {
+  pads: PadData[];
+  rate?: number;
+};
+
+export function parseDegreeMiniToPads(pattern: string): ParsedDegreePads | null {
+  const ast = parseMiniNotation(pattern);
+  if (!ast) return null;
+  return extractPadsAndRate(ast);
 }
 
 export type ParsedNoteVoice =
-  | { kind: 'pad'; pads: PadData[]; scale: ScaleData }
+  | { kind: 'pad'; pads: PadData[]; scale: ScaleData; rate?: number }
   | { kind: 'raw'; pattern: string };
 
 export function parsePitchedMiniToPadVoices(
@@ -338,22 +389,15 @@ export function parsePitchedMiniToPadVoices(
     let converted: ParsedNoteVoice | null = null;
     if (allPitched) {
       const matched = findMatchingScale(midis as number[]);
-      const bars = matched ? extractBarsFromVoice(voice) : null;
-      if (matched && bars) {
-        const pads: PadData[] = [];
-        let ok = true;
-        for (const bar of bars) {
-          const pad = barNodeToPadData(bar, matched.degreeOf);
-          if (!pad) {
-            ok = false;
-            break;
-          }
-          pads.push(pad);
-        }
-        if (ok && pads.length > 0) {
-          converted = { kind: 'pad', pads, scale: matched.scale };
-          anyConverted = true;
-        }
+      const parsed = matched ? extractPadsAndRate(voice, matched.degreeOf) : null;
+      if (matched && parsed) {
+        converted = {
+          kind: 'pad',
+          pads: parsed.pads,
+          scale: matched.scale,
+          ...(parsed.rate !== undefined ? { rate: parsed.rate } : {}),
+        };
+        anyConverted = true;
       }
     }
 

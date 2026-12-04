@@ -1,9 +1,6 @@
-import { nanoid } from 'nanoid';
 import type { Edge, Node } from '@xyflow/react';
 import { createStarterNodes, useAppStore } from '@/store/app-store';
 import { nodeTypes, type AppNode } from '@/components/nodes/nodes';
-import { createDefaultGrid } from '@/components/nodes/instruments/pad/pad';
-import { DEFAULTS as SCALE_DEFAULTS } from '@/components/nodes/effects/scale/scale';
 
 const DRAFT_KEY = 'strudel-flow:draft';
 const KEPT_IDS_KEY = 'strudel-flow:kept';
@@ -13,7 +10,6 @@ export interface ProjectState {
   edges: Edge[];
   theme: string;
   cpm: string;
-  bpc?: string;
 }
 
 export interface KeptFlowItem {
@@ -35,9 +31,7 @@ export function validateState(value: unknown): ProjectState | null {
     !Array.isArray(state.edges) ||
     typeof state.theme !== 'string' ||
     !Number.isFinite(Number(state.cpm)) ||
-    Number(state.cpm) <= 0 ||
-    (state.bpc !== undefined &&
-      (!Number.isFinite(Number(state.bpc)) || Number(state.bpc) <= 0))
+    Number(state.cpm) <= 0
   )
     return null;
   const ids = new Set<string>();
@@ -66,244 +60,26 @@ export function validateState(value: unknown): ProjectState | null {
     )
   )
     return null;
-  return { ...state, cpm: String(state.cpm), bpc: String(state.bpc ?? '4') };
-}
-
-type LegacyDrumRow = {
-  instrument?: string;
-  pattern?: boolean[];
-  modifiers?: Record<
-    number,
-    { type: 'off' } | { type: 'modifier'; value: string }
-  >;
-};
-
-function migrateLegacyPatch(
-  rawNodes: ProjectState['nodes'],
-  rawEdges: Edge[],
-): { nodes: AppNode[]; edges: Edge[] } {
-  const byId = new Map(rawNodes.map((n) => [n.id, n]));
-  const absPos = (node: ProjectState['nodes'][number]) => {
-    let x = node.position.x;
-    let y = node.position.y;
-    let parentId = node.parentId;
-    const seen = new Set<string>([node.id]);
-    while (parentId && !seen.has(parentId)) {
-      seen.add(parentId);
-      const parent = byId.get(parentId);
-      if (!parent) break;
-      x += parent.position.x;
-      y += parent.position.y;
-      parentId = parent.parentId;
-    }
-    return { x, y };
+  return {
+    nodes: state.nodes,
+    edges: state.edges,
+    theme: state.theme,
+    cpm: String(state.cpm),
   };
-
-  const removedGroups = new Set(
-    rawNodes.filter((n) => n.type === 'stack-group-node').map((n) => n.id),
-  );
-  const nodes: AppNode[] = [];
-  let edges: Edge[] = rawEdges
-    .filter((edge) => !removedGroups.has(edge.source) && !removedGroups.has(edge.target))
-    .map((edge) => ({ ...edge }));
-
-  for (const original of rawNodes) {
-    if (original.type === 'stack-group-node') continue;
-    const raw: ProjectState['nodes'][number] = original.parentId
-      ? {
-          ...original,
-          position: absPos(original),
-          parentId: undefined,
-          extent: undefined,
-        }
-      : original;
-    if (raw.type === 'drum-sounds-node') {
-      nodes.push({
-        ...(raw as AppNode),
-        type: 'synth-select-node',
-        data: { ...raw.data, title: 'Sound' },
-      });
-      continue;
-    }
-
-    if (raw.type === 'reverb-node') {
-      nodes.push({ ...(raw as AppNode), type: 'room-node' });
-      continue;
-    }
-
-    if (raw.type === 'gain-node') {
-      nodes.push({ ...(raw as AppNode), type: 'level-node' });
-      continue;
-    }
-
-    if (raw.type === 'pattern-call-node') {
-      nodes.push({ ...(raw as AppNode), type: 'effect-call-node' });
-      continue;
-    }
-
-    const legacyRows = Array.isArray(raw.data?.rows)
-      ? (raw.data.rows as LegacyDrumRow[])
-      : null;
-    if (
-      raw.type === 'beat-machine-node' ||
-      (raw.type === 'pad-node' && legacyRows)
-    ) {
-      const rows = legacyRows ?? [];
-      const activeRows = rows.filter(
-        (row) => Array.isArray(row.pattern) && row.pattern.some(Boolean),
-      );
-      const rowsToMigrate =
-        activeRows.length > 0 ? activeRows : rows.slice(0, 1);
-      const modifiersEnabled = Boolean(raw.data?.modifiersEnabled);
-      const outgoing = edges.filter((edge) => edge.source === raw.id);
-      edges = edges.filter((edge) => edge.source !== raw.id);
-
-      rowsToMigrate.forEach((row, idx) => {
-        const pattern = Array.isArray(row.pattern) ? row.pattern : [];
-        const steps = Math.max(1, Math.min(16, pattern.length || 8));
-        const grid = createDefaultGrid();
-        for (let stepIdx = 0; stepIdx < steps; stepIdx++) {
-          grid[stepIdx][0] = Boolean(pattern[stepIdx]);
-        }
-        const padId = idx === 0 ? raw.id : nanoid();
-        const soundId = nanoid();
-        const yOffset = idx * 420;
-
-        nodes.push({
-          ...(raw as AppNode),
-          id: padId,
-          type: 'pad-node',
-          position: { x: raw.position.x, y: raw.position.y + yOffset },
-          data: {
-            title: 'Pad',
-            icon: 'Grid3x3',
-            state: (raw.data?.state as 'running' | 'paused') ?? 'running',
-            steps,
-            grid,
-            ...(modifiersEnabled && row.modifiers
-              ? { columnModifiers: row.modifiers }
-              : {}),
-          },
-        });
-
-        nodes.push({
-          id: soundId,
-          type: 'synth-select-node',
-          position: { x: raw.position.x + 480, y: raw.position.y + yOffset },
-          ...(raw.parentId ? { parentId: raw.parentId } : {}),
-          ...(raw.extent ? { extent: raw.extent } : {}),
-          data: {
-            title: 'Sound',
-            icon: 'AudioWaveform',
-            state: (raw.data?.state as 'running' | 'paused') ?? 'running',
-            sound: row.instrument || 'bd',
-          },
-        });
-
-        edges.push({
-          id: nanoid(),
-          source: padId,
-          target: soundId,
-          type: 'default',
-        });
-
-        for (const edge of outgoing) {
-          edges.push({
-            ...edge,
-            id: idx === 0 ? edge.id : nanoid(),
-            source: soundId,
-          });
-        }
-      });
-      continue;
-    }
-
-    if (
-      raw.type === 'pad-node' &&
-      raw.data &&
-      ('selectedKey' in raw.data ||
-        'selectedScaleType' in raw.data ||
-        'octave' in raw.data)
-    ) {
-      const {
-        selectedKey,
-        selectedScaleType,
-        octave,
-        cycleRate: _cycleRate,
-        padKind: _padKind,
-        rows: _rows,
-        modifiersEnabled: _modifiersEnabled,
-        ...restData
-      } = raw.data as Record<string, unknown>;
-      void _cycleRate;
-      void _padKind;
-      void _rows;
-      void _modifiersEnabled;
-
-      const scaleId = nanoid();
-      nodes.push({
-        ...(raw as AppNode),
-        data: restData as AppNode['data'],
-      });
-      nodes.push({
-        id: scaleId,
-        type: 'scale-node',
-        position: { x: raw.position.x + 480, y: raw.position.y },
-        ...(raw.parentId ? { parentId: raw.parentId } : {}),
-        ...(raw.extent ? { extent: raw.extent } : {}),
-        data: {
-          title: 'Scale',
-          icon: 'Music',
-          state: (raw.data?.state as 'running' | 'paused') ?? 'running',
-          selectedKey:
-            typeof selectedKey === 'string'
-              ? selectedKey
-              : SCALE_DEFAULTS.selectedKey,
-          selectedScaleType:
-            typeof selectedScaleType === 'string'
-              ? selectedScaleType
-              : SCALE_DEFAULTS.selectedScaleType,
-          octave:
-            typeof octave === 'number' ? octave : SCALE_DEFAULTS.octave,
-        },
-      });
-
-      const outgoing = edges.filter((edge) => edge.source === raw.id);
-      edges = edges.filter((edge) => edge.source !== raw.id);
-      edges.push({
-        id: nanoid(),
-        source: raw.id,
-        target: scaleId,
-        type: 'default',
-      });
-      for (const edge of outgoing) {
-        edges.push({ ...edge, source: scaleId });
-      }
-      continue;
-    }
-
-    nodes.push(raw as AppNode);
-  }
-
-  return { nodes, edges };
 }
 
 export function capturePatch(): ProjectState {
-  const { nodes, edges, theme, cpm, bpc } = useAppStore.getState();
+  const { nodes, edges, theme, cpm } = useAppStore.getState();
   return {
-    nodes: nodes.map(
-      ({ id, type, position, data, parentId, extent, style, width, height }) => ({
-        id,
-        type,
-        position,
-        data,
-        ...(parentId ? { parentId } : {}),
-        ...(extent ? { extent } : {}),
-        ...(style ? { style } : {}),
-        ...(width !== undefined ? { width } : {}),
-        ...(height !== undefined ? { height } : {}),
-      }),
-    ),
+    nodes: nodes.map(({ id, type, position, data, style, width, height }) => ({
+      id,
+      type,
+      position,
+      data,
+      ...(style ? { style } : {}),
+      ...(width !== undefined ? { width } : {}),
+      ...(height !== undefined ? { height } : {}),
+    })),
     edges: edges.map(
       ({ id, source, target, sourceHandle, targetHandle, type }) => ({
         id,
@@ -316,29 +92,23 @@ export function capturePatch(): ProjectState {
     ),
     theme,
     cpm,
-    bpc,
   };
 }
 
 export function applyPatch(state: ProjectState): boolean {
-  const { nodes: migratedNodes, edges: migratedEdges } = migrateLegacyPatch(
-    state.nodes,
-    state.edges,
+  const supportedNodes = state.nodes.filter((node) =>
+    Object.prototype.hasOwnProperty.call(nodeTypes, node.type ?? ''),
+  ) as AppNode[];
+  const validIds = new Set(supportedNodes.map((node) => node.id));
+  const supportedEdges = state.edges.filter(
+    (edge) => validIds.has(edge.source) && validIds.has(edge.target),
   );
-  if (
-    migratedNodes.some(
-      (node) =>
-        !Object.prototype.hasOwnProperty.call(nodeTypes, node.type ?? ''),
-    )
-  )
-    return false;
   useAppStore.setState({
     graphRevision: useAppStore.getState().graphRevision + 1,
-    nodes: migratedNodes,
-    edges: migratedEdges,
+    nodes: supportedNodes,
+    edges: supportedEdges,
     theme: state.theme,
     cpm: state.cpm,
-    bpc: state.bpc ?? '4',
     isPlaying: false,
     error: null,
   });
@@ -362,11 +132,13 @@ export function summarizePatch(state: ProjectState): string {
   for (const node of state.nodes) {
     const data = node.data as Record<string, unknown>;
     const label =
-      node.type === 'synth-select-node' && typeof data.sound === 'string' && data.sound.trim()
+      node.type === 'synth-select-node' &&
+      typeof data.sound === 'string' &&
+      data.sound.trim()
         ? data.sound.trim()
         : typeof data.title === 'string' && data.title.trim()
           ? data.title.trim()
-          : node.type ?? '';
+          : (node.type ?? '');
     if (label && !seen.has(label)) {
       seen.add(label);
       tokens.push(label);
@@ -450,11 +222,13 @@ export async function keepFlow(
   return payload as KeptFlowItem;
 }
 
-export async function fetchFlows(options: {
-  before?: number | null;
-  ids?: number[];
-  limit?: number;
-} = {}): Promise<{
+export async function fetchFlows(
+  options: {
+    before?: number | null;
+    ids?: number[];
+    limit?: number;
+  } = {},
+): Promise<{
   items: KeptFlowItem[];
   total: number;
   nextBefore: number | null;

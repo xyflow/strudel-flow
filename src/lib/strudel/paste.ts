@@ -8,7 +8,11 @@ import {
 import { nanoid } from 'nanoid';
 import type { Edge } from '@xyflow/react';
 import type { AppNode } from '@/components/nodes/types';
-import { parseChordProgressionSections } from '@/components/nodes/instruments/chord/chord';
+import {
+  chordBarsToChordPadData,
+  parseChordProgressionSections,
+  parseChordSymbolPattern,
+} from '@/components/nodes/instruments/pad/chords';
 import { parseScaleString } from '@/components/nodes/effects/scale/scale';
 import { hydraCodeToNodes } from '../hydra/to-nodes';
 import { expressionValue, signals, type StrudelCall } from './calls';
@@ -30,12 +34,24 @@ type Built = {
   height: number;
 };
 
-const H_GAP = 48;
-const V_GAP = 24;
+const H_GAP = 88;
+const V_GAP = 56;
+
+const COLON_DISTORT_OPS = new Set([
+  'diode', 'asym', 'soft', 'hard', 'cubic', 'fold', 'sinefold', 'chebyshev', 'dist', 'distort',
+]);
+
+function parseColonNumbers(str: string): number[] | null {
+  const parts = str.trim().split(':');
+  if (parts.length !== 2) return null;
+  const nums = parts.map((p) => Number(p.trim()));
+  return nums.every((n) => Number.isFinite(n)) ? nums : null;
+}
 
 const HYDRA_ROOTS = new Set([
-  'osc', 'noise', 'voronoi', 'shape', 'gradient', 'src', 'solid',
-  'render', 'hush', 'o0', 'o1', 'o2', 'o3', 's0', 's1', 's2', 's3',
+  'osc', 'noise', 'voronoi', 'shape', 'gradient', 'src', 'solid', 'prev',
+  'render', 'hush', 'setResolution', 'setFunction', 'update', 'speed', 'bpm',
+  'a', 'o0', 'o1', 'o2', 'o3', 's0', 's1', 's2', 's3',
 ]);
 
 function looksLikeStrudelExpr(expr: Expression): boolean {
@@ -119,6 +135,15 @@ function isHydraStmt(stmt: ProgramStatement): boolean {
   if (stmt.type !== 'ExpressionStatement') return false;
   const e = stmt.expression;
   if (
+    e.type === 'AssignmentExpression' &&
+    e.left.type === 'Identifier' &&
+    (e.left.name === 'speed' ||
+      e.left.name === 'bpm' ||
+      e.left.name === 'update')
+  ) {
+    return true;
+  }
+  if (
     e.type === 'CallExpression' &&
     e.callee.type === 'MemberExpression' &&
     !e.callee.computed &&
@@ -188,24 +213,26 @@ function flattenChain(expr: Expression, code: string): {
 function estimateSize(type: string, data: Record<string, unknown>) {
   if (type === 'pad-node') {
     const steps = typeof data.steps === 'number' ? data.steps : 8;
-    return { width: Math.max(240, steps * 48 + 36), height: 430 };
+    return { width: Math.max(264, steps * 48 + 48), height: 440 };
   }
   if (type === 'chord-node') {
-    const bars = Array.isArray(data.chordBars) ? data.chordBars.length : 4;
-    return { width: 312, height: Math.max(296, Math.ceil((bars + 1) / 4) * 44 + 250) };
+    const count = Array.isArray(data.chords) ? data.chords.length : 4;
+    return { width: 344, height: Math.max(210, Math.ceil(count / 4) * 66 + 140) };
   }
-  if (type === 'scale-node') return { width: 256, height: 184 };
-  if (type === 'synth-select-node') return { width: 248, height: 184 };
-  if (type === 'samples-node') return { width: 280, height: 112 };
-  if (type === 'hydra-node') return { width: 320, height: 240 };
+  if (type === 'scale-node') return { width: 268, height: 192 };
+  if (type === 'scope-node') return { width: 296, height: 248 };
+  if (type === 'synth-select-node') return { width: 268, height: data.bank ? 236 : 196 };
+  if (type === 'samples-node') return { width: 312, height: 120 };
+  if (type === 'hydra-node') return { width: 344, height: 260 };
   if (type === 'expression-node') {
     const text = String(data.expression ?? '');
-    const lines = Math.min(6, Math.max(2, Math.ceil(text.length / 32), text.split('\n').length));
-    return { width: 280, height: Math.max(122, lines * 22 + 80) };
+    const lines = Math.min(8, Math.max(2, Math.ceil(text.length / 34), text.split('\n').length));
+    return { width: 344, height: Math.max(140, lines * 24 + 90) };
   }
   const calls = Array.isArray(data.calls) ? (data.calls as StrudelCall[]) : [];
-  const cols = Math.min(3, Math.max(1, calls.length));
-  return { width: Math.max(224, cols * 102 + 48), height: 172 };
+  const knobCount = calls.reduce((acc, c) => acc + Math.max(1, c.args.length), 0);
+  const cols = Math.min(3, Math.max(1, knobCount));
+  return { width: Math.max(240, cols * 102 + 56), height: 184 };
 }
 
 function shift(nodes: AppNode[], dx: number, dy: number): AppNode[] {
@@ -412,6 +439,34 @@ export function codeToNodes(
     return built!;
   }
 
+  function chainRate(left: Built, rate?: number): Built {
+    if (rate === undefined || !Number.isFinite(rate) || rate <= 0 || Math.abs(rate - 1) < 1e-9) {
+      return left;
+    }
+    const fitsTimeNode =
+      rate >= 0.125 &&
+      rate <= 8 &&
+      Math.abs(rate * 8 - Math.round(rate * 8)) < 1e-6;
+    if (fitsTimeNode) {
+      return chainRight(left, 'time-node', {
+        title: 'Time',
+        icon: 'Clock',
+        direction: 'forward',
+        rate: Math.round(rate * 8) / 8,
+        lateOffset: 0,
+        state,
+      });
+    }
+    const isSlow = rate < 1;
+    const callName = isSlow ? 'slow' : 'fast';
+    const val = Number((isSlow ? 1 / rate : rate).toFixed(6));
+    return chainRight(left, 'effect-call-node', {
+      title: callName,
+      calls: [{ name: callName, args: [val] }],
+      state,
+    });
+  }
+
   function buildBase(expr: Expression): Built {
     if (expr.type === 'Identifier' && signals.includes(expr.name)) {
       return singleNode('synth-select-node', { title: 'Sound', signal: expr.name, state });
@@ -443,10 +498,24 @@ export function codeToNodes(
         }
       }
 
+      if (name === 'chord' && args.length === 1) {
+        const str = staticString(args[0], stringVars);
+        const symbols = str !== null ? parseChordSymbolPattern(str) : null;
+        if (symbols) {
+          return singleNode('chord-node', {
+            title: 'Chords',
+            icon: 'Music2',
+            chords: symbols,
+            voicing: false,
+            state,
+          });
+        }
+      }
+
       if (name === 'n' && args.length === 1) {
         const str = staticString(args[0], stringVars);
-        const pads = str !== null ? parseDegreeMiniToPads(str) : null;
-        if (pads) return buildPadChain(pads);
+        const parsed = str !== null ? parseDegreeMiniToPads(str) : null;
+        if (parsed) return chainRate(buildPadChain(parsed.pads), parsed.rate);
       }
 
       if (name === 'note' && args.length === 1) {
@@ -460,7 +529,7 @@ export function codeToNodes(
               const data = {
                 title: sections.length > 1 ? `Chords ${i + 1}` : 'Chords',
                 icon: 'Music2',
-                chordBars: bars,
+                ...chordBarsToChordPadData(bars),
                 state,
               };
               built = built
@@ -469,29 +538,7 @@ export function codeToNodes(
             });
             if (built && rateMod) {
               const rate = rateMod.op === '/' ? 1 / rateMod.value : rateMod.value;
-              const fitsTimeNode =
-                rate >= 0.125 &&
-                rate <= 8 &&
-                Math.abs(rate * 8 - Math.round(rate * 8)) < 1e-6;
-              built = fitsTimeNode
-                ? chainRight(built, 'time-node', {
-                    title: 'Time',
-                    icon: 'Clock',
-                    direction: 'forward',
-                    rate: Math.round(rate * 8) / 8,
-                    lateOffset: 0,
-                    state,
-                  })
-                : chainRight(built, 'effect-call-node', {
-                    title: rateMod.op === '/' ? 'slow' : 'fast',
-                    calls: [
-                      {
-                        name: rateMod.op === '/' ? 'slow' : 'fast',
-                        args: [rateMod.value],
-                      },
-                    ],
-                    state,
-                  });
+              built = chainRate(built, rate);
             }
             return built!;
           }
@@ -501,12 +548,15 @@ export function codeToNodes(
             return stackVertically(
               voices.map((voice) =>
                 voice.kind === 'pad'
-                  ? chainRight(buildPadChain(voice.pads), 'scale-node', {
-                      title: 'Scale',
-                      icon: 'Music',
-                      ...voice.scale,
-                      state,
-                    })
+                  ? chainRate(
+                      chainRight(buildPadChain(voice.pads), 'scale-node', {
+                        title: 'Scale',
+                        icon: 'Music',
+                        ...voice.scale,
+                        state,
+                      }),
+                      voice.rate,
+                    )
                   : singleNode('expression-node', {
                       title: 'Strudel',
                       expression: `note(${JSON.stringify(voice.pattern)})`,
@@ -526,11 +576,72 @@ export function codeToNodes(
     });
   }
 
+  function parseScopeStep(step: MethodStep): Record<string, unknown> | null {
+    if (step.name !== '_scope' && step.name !== 'scope' && step.name !== '_tscope') {
+      return null;
+    }
+    if (step.args.length === 0) return {};
+    if (step.args.length === 1 && step.args[0].type === 'ObjectExpression') {
+      for (const prop of step.args[0].properties) {
+        if (
+          prop.type === 'Property' &&
+          !prop.computed &&
+          ((prop.key.type === 'Identifier' && prop.key.name === 'scale') ||
+            (prop.key.type === 'Literal' && prop.key.value === 'scale'))
+        ) {
+          const val = staticNumber(prop.value as Expression);
+          if (val !== null && val > 0) {
+            return { scopeScale: String(val) };
+          }
+        }
+      }
+      return {};
+    }
+    return null;
+  }
+
+  function parseKnobCall(step: MethodStep): StrudelCall | null {
+    if (step.args.length === 1) {
+      const num = staticNumber(step.args[0]);
+      if (num !== null) return { name: step.name, args: [num] };
+      if (COLON_DISTORT_OPS.has(step.name)) {
+        const str = staticString(step.args[0], stringVars);
+        const pair = str !== null ? parseColonNumbers(str) : null;
+        if (pair) return { name: step.name, args: pair, colonArgs: true };
+      }
+      return null;
+    }
+    if (step.args.length === 2) {
+      const a = staticNumber(step.args[0]);
+      const b = staticNumber(step.args[1]);
+      if (a !== null && b !== null) {
+        return { name: step.name, args: [a, b] };
+      }
+    }
+    return null;
+  }
+
   function buildExpr(expr: Expression): Built {
     const { base, methods } = flattenChain(expr, code);
     let current = buildBase(base);
 
     let i = 0;
+    // Absorb `.offset(...)` and/or `.voicing()` directly into a `chord(...)` node
+    if (current.nodes.length === 1 && current.nodes[0].type === 'chord-node') {
+      if (methods[i]?.name === 'offset' && methods[i].args.length === 1) {
+        const offStr = staticString(methods[i].args[0], stringVars);
+        const offNum = offStr === null ? staticNumber(methods[i].args[0]) : null;
+        if (offStr !== null || offNum !== null) {
+          current.nodes[0].data.offset = offStr ?? String(offNum);
+          i++;
+        }
+      }
+      if (methods[i]?.name === 'voicing' && methods[i].args.length === 0) {
+        current.nodes[0].data.voicing = true;
+        i++;
+      }
+    }
+
     while (i < methods.length) {
       const m = methods[i];
 
@@ -541,13 +652,41 @@ export function codeToNodes(
         continue;
       }
 
+      // .bank("rolandtr808") directly after a Sound node
+      if (m.name === 'bank' && m.args.length === 1) {
+        const bankStr = staticString(m.args[0], stringVars);
+        const lastSink =
+          current.sinkIds.length === 1
+            ? current.nodes.find((n) => n.id === current.sinkIds[0])
+            : undefined;
+        if (
+          bankStr !== null &&
+          lastSink &&
+          lastSink.type === 'synth-select-node' &&
+          !lastSink.data.signal
+        ) {
+          lastSink.data.bank = bankStr;
+          i++;
+          continue;
+        }
+      }
+
       // .s("...") / .sound("...") / .piano()
       if ((m.name === 's' || m.name === 'sound') && m.args.length === 1) {
         const str = staticString(m.args[0], stringVars);
         if (str !== null) {
+          let bank: string | undefined;
+          if (methods[i + 1]?.name === 'bank' && methods[i + 1].args.length === 1) {
+            const nextBank = staticString(methods[i + 1].args[0], stringVars);
+            if (nextBank !== null) {
+              bank = nextBank;
+              i++;
+            }
+          }
           current = chainRight(current, 'synth-select-node', {
             title: 'Sound',
             sound: str,
+            ...(bank ? { bank } : {}),
             soundCall: m.name,
             rawSound: m.args[0].type === 'Literal' && code[m.args[0].start] === "'",
             state,
@@ -583,13 +722,28 @@ export function codeToNodes(
         }
       }
 
-      // Coalesce up to 3 consecutive single-number knob effects (.lpf(2000).lpq(8))
+      // ._scope() / .scope() / ._tscope()
+      const scopeData = parseScopeStep(m);
+      if (scopeData) {
+        current = chainRight(current, 'scope-node', {
+          title: 'Scope',
+          icon: 'Activity',
+          ...scopeData,
+          state,
+        });
+        i++;
+        continue;
+      }
+
+      // Coalesce consecutive numeric/colon knob effects up to 3 knobs per card
       const knobCalls: StrudelCall[] = [];
-      while (i < methods.length && knobCalls.length < 3) {
-        const next = methods[i];
-        const num = next.args.length === 1 ? staticNumber(next.args[0]) : null;
-        if (num === null) break;
-        knobCalls.push({ name: next.name, args: [num] });
+      let knobCount = 0;
+      while (i < methods.length) {
+        const parsed = parseKnobCall(methods[i]);
+        if (!parsed) break;
+        if (knobCount > 0 && knobCount + parsed.args.length > 3) break;
+        knobCalls.push(parsed);
+        knobCount += parsed.args.length;
         i++;
       }
       if (knobCalls.length > 0) {
@@ -601,7 +755,7 @@ export function codeToNodes(
         continue;
       }
 
-      // Coalesce consecutive unrecognized methods into one clean Code node
+      // Coalesce consecutive unrecognized methods into one clean Strudel node
       const codeFrags: string[] = [];
       while (i < methods.length) {
         const next = methods[i];
@@ -615,7 +769,8 @@ export function codeToNodes(
             next.args.length === 1 &&
             staticString(next.args[0], stringVars) !== null &&
             parseScaleString(staticString(next.args[0], stringVars)!) !== null) ||
-          (next.args.length === 1 && staticNumber(next.args[0]) !== null);
+          parseScopeStep(next) !== null ||
+          parseKnobCall(next) !== null;
         if (isNative) break;
         codeFrags.push(next.raw);
         i++;
@@ -649,7 +804,7 @@ export function codeToNodes(
       position: { x: utilX, y: originY },
       data: { title: 'Samples', ...sample, state },
     });
-    utilX += size.width + 28;
+    utilX += size.width + 64;
     utilH = Math.max(utilH, size.height);
   }
 
@@ -663,7 +818,7 @@ export function codeToNodes(
     if (builtHydra) {
       createdNodes.push(...builtHydra.nodes);
       createdEdges.push(...builtHydra.edges);
-      utilX += builtHydra.width + 28;
+      utilX += builtHydra.width + 64;
       utilH = Math.max(utilH, builtHydra.height);
     } else {
       const size = estimateSize('hydra-node', { code: hydra });
@@ -671,14 +826,14 @@ export function codeToNodes(
         id: nextId(),
         type: 'hydra-node',
         position: { x: utilX, y: originY },
-        data: { title: 'Hydra Code', code: hydra, opacity: 0.45, state },
+        data: { title: 'Hydra', code: hydra, opacity: 0.45, state },
       });
-      utilX += size.width + 28;
+      utilX += size.width + 64;
       utilH = Math.max(utilH, size.height);
     }
   }
 
-  const patternY = utilH > 0 ? originY + utilH + 32 : originY;
+  const patternY = utilH > 0 ? originY + utilH + 56 : originY;
   if (audioExprs.length > 0 && hasValidAudio) {
     const built =
       audioExprs.length === 1

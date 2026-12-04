@@ -17,8 +17,8 @@ type Built = {
   height: number;
 };
 
-const H_GAP = 48;
-const V_GAP = 24;
+const H_GAP = 88;
+const V_GAP = 56;
 
 function evalNum(expr: Expression): number | null {
   if (expr.type === 'Literal' && typeof expr.value === 'number') {
@@ -66,13 +66,10 @@ function evalParam(
   return null;
 }
 
-const nodeSize = (paramCount: number, isOut = false) =>
-  isOut
-    ? { width: 240, height: 132 }
-    : {
-        width: Math.max(224, Math.min(3, Math.max(1, paramCount)) * 96 + 40),
-        height: paramCount === 0 ? 112 : Math.max(182, Math.ceil(paramCount / 3) * 136 + 86),
-      };
+const nodeSize = (paramCount: number) => ({
+  width: Math.max(224, Math.min(3, Math.max(1, paramCount)) * 96 + 40),
+  height: paramCount === 0 ? 112 : Math.max(182, Math.ceil(paramCount / 3) * 136 + 86),
+});
 
 const shift = (nodes: AppNode[], dx: number, dy: number): AppNode[] =>
   nodes.map((n) => ({ ...n, position: { x: n.position.x + dx, y: n.position.y + dy } }));
@@ -119,10 +116,9 @@ export function hydraCodeToNodes(
     type: string,
     data: Record<string, unknown>,
     paramCount: number,
-    isOut = false,
   ): Built {
     const id = options.nextId();
-    const size = nodeSize(paramCount, isOut);
+    const size = nodeSize(paramCount);
     if (inputs.length === 0) {
       return { nodes: [{ id, type, position: { x: 0, y: 0 }, data }], edges: [], sinkId: id, ...size };
     }
@@ -193,17 +189,13 @@ export function hydraCodeToNodes(
 
       if (name === 'out') {
         if (args.length > 1) return null;
-        let buffer = 'o0';
-        if (args.length === 1) {
-          if (args[0].type !== 'Identifier' || !/^o[0-3]$/.test(args[0].name)) return null;
-          buffer = args[0].name;
+        if (
+          args.length === 1 &&
+          (args[0].type !== 'Identifier' || !/^o[0-3]$/.test(args[0].name))
+        ) {
+          return null;
         }
-        return attach([{ sub: receiver }], 'hydra-out-node', {
-          title: 'Output',
-          buffer,
-          opacity: 0.45,
-          state: options.state,
-        }, 0, true);
+        return receiver;
       }
 
       const spec = HYDRA_OPS_BY_NAME[name];

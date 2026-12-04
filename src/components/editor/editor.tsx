@@ -3,6 +3,7 @@ import { ReactFlow } from '@xyflow/react';
 import { useShallow } from 'zustand/react/shallow';
 
 import { NodeContextMenu } from './node-context-menu';
+import { ConnectionLine } from './connection-line';
 import { nodeTypes } from '@/components/nodes/nodes';
 import { useAppStore } from '@/store/app-store';
 import { EditorToolbar } from './toolbar';
@@ -69,6 +70,7 @@ export default function Editor({
             onNodesChange={onNodesChange}
             onEdgesChange={onEdgesChange}
             onConnect={onConnect}
+            connectionLineComponent={ConnectionLine}
             nodeTypes={nodeTypes}
             elevateEdgesOnSelect={false}
             panActivationKeyCode={null}

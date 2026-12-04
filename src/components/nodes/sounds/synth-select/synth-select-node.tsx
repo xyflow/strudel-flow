@@ -341,6 +341,29 @@ export function SynthSelectNode({
           </PopoverContent>
         </Popover>
       </div>
+
+      {!data.signal && data.bank !== undefined && (
+        <div className="flex items-center overflow-hidden rounded-md border border-border/70 bg-muted/35 focus-within:border-primary/50">
+          <span className="border-r border-border/60 bg-muted/70 px-2 py-1 text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
+            Bank
+          </span>
+          <input
+            aria-label="Drum bank"
+            placeholder="rolandtr808"
+            value={data.bank}
+            onChange={(event) => onChange({ bank: event.target.value })}
+            className="nodrag nopan h-7 min-w-0 flex-1 bg-transparent px-2 font-mono text-[11px] text-foreground outline-none placeholder:text-muted-foreground/60"
+          />
+          <button
+            type="button"
+            aria-label="Remove bank"
+            onClick={() => onChange({ bank: undefined })}
+            className="nodrag px-2 text-muted-foreground hover:text-foreground"
+          >
+            <X className="size-3" />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

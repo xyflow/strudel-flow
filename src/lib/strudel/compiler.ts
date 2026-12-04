@@ -2,9 +2,9 @@ import { type StrudelCall, serializeLiteral } from './calls';
 import { scopeIdForGroup } from '@/components/nodes/effects/scope/scope';
 import {
   chordCycleCount,
-  singleChordPattern,
-  type ChordData,
-} from '@/components/nodes/instruments/chord/chord';
+  generateChordPattern,
+  type ChordPadData,
+} from '@/components/nodes/instruments/pad/chords';
 import {
   generatePattern as generatePadPattern,
   type PadData,
@@ -31,15 +31,13 @@ function isSoundSource(node: AppNode): boolean {
   if (node.data.argumentBranch) return false;
   if (node.type === 'synth-select-node') return !node.data.signal;
   if (node.type === 'samples-node') return Boolean(node.data.selected);
-  const category = nodeDefinitions[node.type]?.category;
-  return category === 'Instruments';
+  return nodeDefinitions[node.type]?.category === 'Sounds';
 }
 
 export function generateOutput(
   nodes: AppNode[],
   edges: Edge[],
   cpm: string,
-  bpc: string,
   options: { clipboard?: boolean; fragment?: boolean; includeTempo?: boolean } = {},
 ): string {
   const nodesById = new Map(nodes.map((node) => [node.id, node]));
@@ -123,9 +121,9 @@ export function generateOutput(
             : undefined;
         const ownPattern = silent
           ? ''
-          : singleChordPattern(node.data as ChordData);
+          : generateChordPattern(node.data as ChordPadData, '');
         const ownEntry = ownPattern
-          ? [{ cycles: chordCycleCount(node.data as ChordData), pattern: ownPattern }]
+          ? [{ cycles: chordCycleCount(node.data as ChordPadData), pattern: ownPattern }]
           : [];
         if (prevSeq) {
           const combined = [...prevSeq, ...ownEntry];
@@ -194,16 +192,21 @@ export function generateOutput(
               })),
             }
           : node.data;
-      outputs.set(
-        node.id,
-        silent
-          ? ''
-          : (nodeDefinitions[node.type]?.generatePattern(
+      let nextOutput = '';
+      if (!silent) {
+        try {
+          nextOutput =
+            nodeDefinitions[node.type]?.generatePattern(
               data,
               input,
               scopeIdForGroup(componentNodeIds[0]),
-            ) ?? input),
-      );
+            ) ?? input;
+        } catch (err) {
+          console.warn(`Skipping node ${node.id} (${node.type}):`, err);
+          nextOutput = input;
+        }
+      }
+      outputs.set(node.id, nextOutput);
     }
     const sinks = ordered.filter(
       (node) =>
@@ -249,9 +252,7 @@ export function generateOutput(
     const pattern =
       patterns.length === 1 ? patterns[0] : `stack(${patterns.join(', ')})`;
     if (options.includeTempo)
-      setup.unshift(
-        `setcps(${(Number(cpm) || 120) / (60 * (Number(bpc) || 4))})`,
-      );
+      setup.unshift(`setcps(${(Number(cpm) || 120) / 240})`);
     return [...setup, pattern].join('\n');
   }
 
@@ -268,8 +269,5 @@ export function generateOutput(
     .join('\n');
 
   const bpm = Number(cpm) || 120;
-  const beatsPerCycle = parseInt(bpc) || 4;
-  return [`setcpm(${bpm}/${beatsPerCycle})`, ...globalSamplesSetup, result].join(
-    '\n',
-  );
+  return [`setcpm(${bpm}/4)`, ...globalSamplesSetup, result].join('\n');
 }

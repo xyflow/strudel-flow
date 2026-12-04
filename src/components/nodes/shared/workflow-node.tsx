@@ -43,7 +43,7 @@ function WorkflowNode({
   const updateNodeData = useAppStore((state) => state.updateNodeData);
   const isPlaying = useAppStore((state) => state.isPlaying);
   const category = nodeDefinitions[type]?.category;
-  const isInstrument = category === 'Instruments';
+  const isSound = category === 'Sounds';
   const isEffect = category === 'Audio Effects';
   const isPaused = data.state === 'paused';
   const isBypassed = Boolean(data.bypassed);
@@ -66,14 +66,12 @@ function WorkflowNode({
           style={{ top: 28 }}
         />
       )}
-      {type !== 'hydra-out-node' && (
-        <BaseHandle
-          position={Position.Right}
-          type="source"
-          aria-label="Patch output"
-          style={{ top: 28 }}
-        />
-      )}
+      <BaseHandle
+        position={Position.Right}
+        type="source"
+        aria-label="Patch output"
+        style={{ top: 28 }}
+      />
       {(Array.isArray(data.argumentSlots)
         ? (data.argumentSlots as number[])
         : []
@@ -105,10 +103,10 @@ function WorkflowNode({
           {data.title}
         </h3>
         <div className="flex items-center gap-1">
-          {isInstrument && (
+          {isSound && (
             <Button
               variant="ghost"
-              aria-label={isPaused ? 'Unmute instrument' : 'Mute instrument'}
+              aria-label={isPaused ? 'Unmute track' : 'Mute track'}
               onClick={() => setGroupState(id, isPaused ? 'running' : 'paused')}
               className={cn(
                 'nodrag size-7 rounded-md p-1 text-muted-foreground',

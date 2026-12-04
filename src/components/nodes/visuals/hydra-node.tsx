@@ -1,11 +1,9 @@
-import { Eye, EyeOff } from 'lucide-react';
 import type { CustomControlsProps } from '../types';
-import { cn } from '@/lib/utils';
+import { highlightStrudelCode } from '@/lib/strudel/highlight';
 
 export type HydraData = {
   code?: string;
   opacity?: number;
-  hydraError?: string | null;
   state?: 'running' | 'paused' | 'stopped';
 };
 
@@ -22,34 +20,33 @@ export function HydraNodeControls({
     typeof values.opacity === 'number' && Number.isFinite(values.opacity)
       ? values.opacity
       : 0.45;
-  const paused = values.state === 'paused';
 
   return (
-    <div className="nodrag flex w-76 flex-col gap-2 px-3 pt-0.5 pb-3 font-mono text-xs">
-      <textarea
-        aria-label="Hydra code"
-        rows={6}
-        spellCheck={false}
-        value={code}
-        onChange={(event) => onChange({ code: event.target.value })}
-        className="nodrag nopan w-full resize-y rounded-md border border-border/70 bg-muted/35 p-2 text-[11px] leading-relaxed text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring"
-      />
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          aria-label={paused ? 'Show Hydra background' : 'Hide Hydra background'}
-          aria-pressed={!paused}
-          onClick={() => onChange({ state: paused ? 'running' : 'paused' })}
-          className={cn(
-            'inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] transition-colors',
-            paused
-              ? 'border-border/70 bg-muted/40 text-muted-foreground'
-              : 'border-primary/40 bg-primary/12 text-primary',
-          )}
+    <div className="nodrag flex w-80 flex-col gap-2 px-2.5 pt-0.5 pb-2.5">
+      <div className="nowheel relative max-h-60 overflow-x-hidden overflow-y-auto rounded-md border border-border/60 bg-background/85">
+        <pre
+          aria-hidden="true"
+          className="pointer-events-none min-h-24 px-3.5 py-2.5 font-mono text-xs leading-6 whitespace-pre-wrap [overflow-wrap:anywhere] text-foreground/90"
         >
-          {paused ? <EyeOff className="size-3" /> : <Eye className="size-3" />}
-          {paused ? 'Off' : 'Live'}
-        </button>
+          {code ? (
+            highlightStrudelCode(code)
+          ) : (
+            <span className="italic text-muted-foreground/50">
+              {'// hydra code'}
+            </span>
+          )}
+          {'\n'}
+        </pre>
+        <textarea
+          aria-label="Hydra code"
+          spellCheck={false}
+          value={code}
+          onChange={(event) => onChange({ code: event.target.value })}
+          className="nodrag nopan absolute inset-0 h-full w-full resize-none overflow-hidden bg-transparent px-3.5 py-2.5 font-mono text-xs leading-6 whitespace-pre-wrap [overflow-wrap:anywhere] text-transparent caret-foreground outline-none selection:bg-primary/25"
+        />
+      </div>
+      <div className="flex items-center gap-2 px-0.5 font-mono">
+        <span className="text-[10px] text-muted-foreground">Opacity</span>
         <input
           type="range"
           aria-label="Background opacity"
@@ -66,11 +63,6 @@ export function HydraNodeControls({
           {Math.round(opacity * 100)}%
         </span>
       </div>
-      {values.hydraError && (
-        <div className="truncate rounded border border-destructive/40 bg-destructive/10 px-2 py-1 text-[10px] text-destructive">
-          {values.hydraError}
-        </div>
-      )}
     </div>
   );
 }

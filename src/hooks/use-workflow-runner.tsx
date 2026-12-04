@@ -4,9 +4,10 @@ import { generateOutput, setSchedulerNow } from '@/lib/strudel/compiler';
 import {
   Pattern,
   aliasBank,
-  initStrudel,
   evaluate,
+  getAudioContext,
   hush,
+  initStrudel,
   samples,
   type StrudelSession,
 } from '@strudel/web';
@@ -20,11 +21,16 @@ Pattern.prototype._tscope = Pattern.prototype._scope;
 const STRUDEL_CDN = 'https://strudel.b-cdn.net';
 const loadedSampleSources = new Set<string>();
 
-let prebakeDone = false;
-const ready: Promise<StrudelSession> = initStrudel({
-  prebake: async () => {
-    await Promise.allSettled([
-      registerSoundfonts(),
+const ready: Promise<StrudelSession> = initStrudel().then(
+  (session: StrudelSession) => {
+    setSchedulerNow(() => session.scheduler.now());
+    try {
+      registerSoundfonts();
+    } catch (err) {
+      console.warn('Could not register soundfonts:', err);
+    }
+    // Load standard Strudel REPL sample libraries in the background without blocking playback
+    void Promise.allSettled([
       samples(`${STRUDEL_CDN}/piano.json`, `${STRUDEL_CDN}/piano/`),
       samples(`${STRUDEL_CDN}/uzu-drumkit.json`, `${STRUDEL_CDN}/uzu-drumkit/`),
       samples(
@@ -40,20 +46,25 @@ const ready: Promise<StrudelSession> = initStrudel({
       samples('github:tidalcycles/dirt-samples'),
       aliasBank(`${STRUDEL_CDN}/tidal-drum-machines-alias.json`),
     ]);
-    prebakeDone = true;
+    return session;
   },
-}).then((session: StrudelSession) => {
-  setSchedulerNow(() => session.scheduler.now());
-  return session;
-});
+);
 
 void ready.catch((error: unknown) => {
-  useAppStore
-    .getState()
-    .setError(
-      error instanceof Error ? error.message : 'Audio could not start.',
-    );
+  console.warn('Audio init warning:', error);
 });
+
+async function tryEvaluate(
+  session: StrudelSession,
+  code: string,
+): Promise<boolean> {
+  try {
+    await evaluate(code);
+    return !session.state.evalError;
+  } catch {
+    return false;
+  }
+}
 
 async function evaluateAudio(
   pattern: string,
@@ -66,32 +77,76 @@ async function evaluateAudio(
     return !loadedSampleSources.has(key);
   });
 
-  if (!prebakeDone) {
-    setLoadingStatus('Loading sound library…');
-  } else if (pendingSources.length > 0) {
-    setLoadingStatus('Loading samples…');
+  if (pendingSources.length > 0) {
+    setLoadingStatus(
+      pendingSources.length === 1 && typeof pendingSources[0] === 'string'
+        ? `Loading ${pendingSources[0]}…`
+        : 'Loading samples…',
+    );
   }
 
   try {
     const session = await ready;
 
+    try {
+      const ctx = getAudioContext();
+      if (ctx.state === 'suspended') {
+        await ctx.resume();
+      }
+    } catch {
+      // Ignore AudioContext resume errors before user gesture
+    }
+
     if (pendingSources.length > 0) {
-      setLoadingStatus(
-        pendingSources.length === 1 && typeof pendingSources[0] === 'string'
-          ? `Loading ${pendingSources[0]}…`
-          : 'Loading samples…',
-      );
-      await Promise.all(
+      await Promise.allSettled(
         pendingSources.map(async (src) => {
-          await samples(src);
-          const key = typeof src === 'string' ? src : JSON.stringify(src);
-          loadedSampleSources.add(key);
+          try {
+            await samples(src);
+            const key = typeof src === 'string' ? src : JSON.stringify(src);
+            loadedSampleSources.add(key);
+          } catch (err) {
+            console.warn('Skipping sample source:', src, err);
+          }
         }),
       );
     }
 
-    await evaluate(pattern);
-    if (session.state.evalError) throw session.state.evalError;
+    if (await tryEvaluate(session, pattern)) return;
+
+    // Graceful fallback: if one track fails, skip it and play the tracks that work
+    const lines = pattern.split('\n');
+    const header: string[] = [];
+    const tracks: string[] = [];
+    let currentTrack: string[] | null = null;
+    for (const line of lines) {
+      if (line.trimStart().startsWith('$:')) {
+        if (currentTrack) tracks.push(currentTrack.join('\n'));
+        currentTrack = [line];
+      } else if (currentTrack) {
+        currentTrack.push(line);
+      } else {
+        header.push(line);
+      }
+    }
+    if (currentTrack) tracks.push(currentTrack.join('\n'));
+
+    if (tracks.length > 1) {
+      const working: string[] = [];
+      for (const track of tracks) {
+        const candidate = [...header, track].join('\n');
+        if (await tryEvaluate(session, candidate)) {
+          working.push(track);
+        } else {
+          console.warn('Skipping failing track:', track, session.state.evalError);
+        }
+      }
+      if (working.length > 0) {
+        await tryEvaluate(session, [...header, ...working].join('\n'));
+        return;
+      }
+    }
+
+    console.warn('Skipping failing pattern:', session.state.evalError);
   } finally {
     setLoadingStatus(null);
   }
@@ -105,7 +160,6 @@ type PlaybackRequest = {
 type PlaybackAdapter = {
   evaluate: (req: PlaybackRequest) => unknown | Promise<unknown>;
   hush: () => void;
-  onError: (error: unknown) => void;
 };
 
 function createPlaybackEngine(adapter: PlaybackAdapter) {
@@ -113,7 +167,6 @@ function createPlaybackEngine(adapter: PlaybackAdapter) {
   let appliedKey: string | null = null;
   let busy = false;
   let disposed = false;
-  let revision = 0;
   let stopGeneration = 0;
 
   const keyOf = (req: PlaybackRequest) =>
@@ -126,19 +179,13 @@ function createPlaybackEngine(adapter: PlaybackAdapter) {
       while (!disposed && desired !== null && keyOf(desired) !== appliedKey) {
         const req = desired;
         const reqKey = keyOf(req);
-        const startedAt = revision;
         const generation = stopGeneration;
         try {
           await adapter.evaluate(req);
           appliedKey = generation === stopGeneration ? reqKey : null;
         } catch (error) {
-          if (startedAt === revision && !disposed) {
-            desired = null;
-            if (appliedKey === null) {
-              adapter.hush();
-              adapter.onError(error);
-            }
-          }
+          console.warn('Audio evaluation skipped:', error);
+          appliedKey = reqKey;
         }
         if (disposed || desired === null) {
           adapter.hush();
@@ -153,7 +200,6 @@ function createPlaybackEngine(adapter: PlaybackAdapter) {
   return {
     setPattern(req: PlaybackRequest | null) {
       if (disposed) return;
-      revision += 1;
       desired = req;
       if (req === null) {
         stopGeneration += 1;
@@ -176,13 +222,11 @@ export function useWorkflowRunner() {
   const nodes = useAppStore((state) => state.nodes);
   const edges = useAppStore((state) => state.edges);
   const cpm = useAppStore((state) => state.cpm);
-  const bpc = useAppStore((state) => state.bpc);
   const setPattern = useAppStore((state) => state.setPattern);
   const isPlaying = useAppStore((state) => state.isPlaying);
-  const setError = useAppStore((state) => state.setError);
   const setLoadingStatus = useAppStore((state) => state.setLoadingStatus);
 
-  const sampleSources = useMemo(() => {
+  const sampleSourcesKey = useMemo(() => {
     const seen = new Set<string>();
     const list: (string | Record<string, string | string[]>)[] = [];
     for (const node of nodes) {
@@ -200,41 +244,36 @@ export function useWorkflowRunner() {
         list.push(trimmed);
       }
     }
-    return list;
+    return JSON.stringify(list);
   }, [nodes]);
 
   const compiled = useMemo(() => {
     try {
-      return { pattern: generateOutput(nodes, edges, cpm, bpc), error: null };
+      return generateOutput(nodes, edges, cpm);
     } catch (error) {
-      return {
-        pattern: '',
-        error: error instanceof Error ? error.message : String(error),
-      };
+      console.warn('Pattern compile skipped:', error);
+      return '';
     }
-  }, [nodes, edges, cpm, bpc]);
+  }, [nodes, edges, cpm]);
 
   useEffect(() => {
     const instance = createPlaybackEngine({
       evaluate: (req) => evaluateAudio(req.pattern, req.sampleSources),
       hush,
-      onError: (error) =>
-        setError(error instanceof Error ? error.message : String(error)),
     });
     engine.current = instance;
     return () => {
       instance.dispose();
       engine.current = null;
     };
-  }, [setError]);
+  }, []);
 
   useEffect(() => {
-    setPattern(compiled.pattern);
-    if (compiled.error) setError(compiled.error);
-  }, [compiled, setPattern, setError]);
+    setPattern(compiled);
+  }, [compiled, setPattern]);
 
   useEffect(() => {
-    const activePattern = compiled.pattern
+    const activePattern = compiled
       .split('\n')
       .filter((line) => !line.trim().startsWith('//'))
       .join('\n');
@@ -242,21 +281,23 @@ export function useWorkflowRunner() {
       .replace(/setcpm\([^)]+\)/g, '')
       .replace(/await\s+samples\([^)]+\);?/g, '')
       .trim();
-    if (!isPlaying || !hasNotes || compiled.error) {
+    if (!isPlaying || !hasNotes) {
       setLoadingStatus(null);
       engine.current?.setPattern(null);
       return;
     }
-    // Strip top-level `await samples(...)` from the evaluated code because
-    // evaluateAudio() already awaits & caches them once before evaluate().
     const evalPattern = activePattern
       .split('\n')
       .filter((line) => !/^\s*await\s+samples\(/.test(line))
       .join('\n');
+    const sampleSources = JSON.parse(sampleSourcesKey) as (
+      | string
+      | Record<string, string | string[]>
+    )[];
     const timer = window.setTimeout(
       () => engine.current?.setPattern({ pattern: evalPattern, sampleSources }),
       40,
     );
     return () => window.clearTimeout(timer);
-  }, [compiled.pattern, compiled.error, isPlaying, sampleSources, setLoadingStatus]);
+  }, [compiled, isPlaying, sampleSourcesKey, setLoadingStatus]);
 }
