@@ -73,6 +73,7 @@ export function EditorToolbar({
 
   const handleKeep = async () => {
     if (keeping || !hasNodes) return;
+    useAppStore.setState({ isPlaying: false });
     setKeeping(true);
     setError(null);
     try {

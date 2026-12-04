@@ -11,6 +11,9 @@ type ParsedNotes = {
 
 function parseFlowNotes(raw: string): ParsedNotes {
   const result: ParsedNotes = { by: [], extras: [] };
+  const hasExplicitTags = /(?:^|\n)\s*(?:\/\/\s*)?@(?:title|by|author)\b/i.test(
+    raw,
+  );
   for (const rawLine of raw.split(/\r?\n/)) {
     const line = rawLine.replace(/^\/\/\s?/, '').trim();
     if (!line) continue;
@@ -21,7 +24,7 @@ function parseFlowNotes(raw: string): ParsedNotes {
       continue;
     }
 
-    const byMatch = /^@(?:by|author)\s+(.+)$/i.exec(line);
+    const byMatch = /^(?:@(?:by|author)|by)\s+(.+)$/i.exec(line);
     if (byMatch) {
       result.by.push(byMatch[1].trim());
       continue;
@@ -31,7 +34,13 @@ function parseFlowNotes(raw: string): ParsedNotes {
       .replace(/^@(?:credit|from|source|url|license)\s+/i, '')
       .replace(/\s+@by\s+/gi, ' ')
       .trim();
-    if (cleaned) result.extras.push(cleaned);
+    if (!cleaned) continue;
+
+    if (!hasExplicitTags && !result.title) {
+      result.title = cleaned;
+    } else {
+      result.extras.push(cleaned);
+    }
   }
   return result;
 }
@@ -74,7 +83,7 @@ export function FlowNotes() {
           <div className="w-64 space-y-2">
             <textarea
               autoFocus
-              rows={4}
+              rows={3}
               value={notes}
               onChange={(event) => setNotes(event.target.value)}
               onKeyDown={(event) => {
@@ -85,7 +94,7 @@ export function FlowNotes() {
                   setEditing(false);
                 }
               }}
-              placeholder="@title Track name&#10;@by Artist"
+              placeholder="Track title&#10;by Your Name"
               className="nowheel w-full resize-none rounded border border-border/70 bg-background/70 px-2 py-1.5 font-mono text-[11px] leading-relaxed text-foreground outline-none focus:border-primary/60"
             />
             <div className="flex justify-end">

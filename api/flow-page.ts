@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import process from 'node:process';
 
 function getSupabaseConfig() {
@@ -51,17 +53,47 @@ function imageMimeType(url: string): string {
   return 'image/png';
 }
 
+let cachedHtml: string | null = null;
+
+async function loadIndexHtml(request: Request, origin: string): Promise<string | null> {
+  if (cachedHtml) return cachedHtml;
+  const distPath = path.join(process.cwd(), 'dist', 'index.html');
+  try {
+    const content = fs.readFileSync(distPath, 'utf8');
+    if (content.includes('id="root"') && !content.includes('/src/main.tsx')) {
+      cachedHtml = content;
+      return content;
+    }
+  } catch {
+    // Fall back to fetching from origin (e.g. local dev)
+  }
+  try {
+    const cookie = request.headers.get('cookie');
+    const res = await fetch(new URL('/index.html', origin), {
+      headers: cookie ? { cookie } : undefined,
+    });
+    if (res.ok) {
+      const content = await res.text();
+      if (content.includes('id="root"')) {
+        return content;
+      }
+    }
+  } catch {
+    // Fall through
+  }
+  return null;
+}
+
 export async function GET(request: Request): Promise<Response> {
   const reqUrl = new URL(request.url);
   const origin = reqUrl.origin;
   const idParam = reqUrl.searchParams.get('id');
   const id = Number(idParam);
 
-  const indexRes = await fetch(new URL('/index.html', origin));
-  if (!indexRes.ok) {
-    return new Response('Not found', { status: 404 });
+  let html = await loadIndexHtml(request, origin);
+  if (!html) {
+    return Response.redirect(new URL('/', origin), 302);
   }
-  let html = await indexRes.text();
 
   if (!Number.isInteger(id) || id <= 0) {
     return new Response(html, {
@@ -102,13 +134,12 @@ export async function GET(request: Request): Promise<Response> {
   }
 
   const pageUrl = `${origin}/${id}`;
+  const label = `Strudel Flow No. ${id.toLocaleString()}`;
   const summary = flow?.summary?.trim() || '';
-  const title = summary
-    ? `${summary} — Strudel Flow`
-    : `Flow No. ${id.toLocaleString()} — Strudel Flow`;
+  const title = summary ? `${label} — ${summary}` : label;
   const description = summary
-    ? `Play and remix "${summary}" in Strudel Flow.`
-    : `Play and remix Flow No. ${id.toLocaleString()} in Strudel Flow.`;
+    ? `${summary} — Play and remix ${label}.`
+    : `Play and remix ${label}.`;
   const image =
     flow?.thumb_url && /^https?:\/\//i.test(flow.thumb_url)
       ? flow.thumb_url
@@ -125,6 +156,7 @@ export async function GET(request: Request): Promise<Response> {
   html = replaceMeta(html, 'property', 'og:title', title);
   html = replaceMeta(html, 'property', 'og:description', description);
   html = replaceMeta(html, 'property', 'og:image', image);
+  html = replaceMeta(html, 'property', 'og:image:secure_url', image);
   html = replaceMeta(html, 'property', 'og:image:type', imageMimeType(image));
   html = replaceMeta(html, 'property', 'og:image:alt', title);
   html = replaceMeta(html, 'name', 'twitter:url', pageUrl);

@@ -133,38 +133,136 @@ export function resetCanvas(): void {
   clearDraft();
 }
 
+const SOUND_LABELS: Record<string, string> = {
+  bd: 'kick',
+  sbd: 'kick',
+  sd: 'snare',
+  hh: 'hi-hat',
+  oh: 'open hat',
+  cp: 'clap',
+  cr: 'crash',
+  rd: 'ride',
+  rim: 'rimshot',
+  cb: 'cowbell',
+  sawtooth: 'saw',
+  triangle: 'triangle',
+  sqr: 'square',
+};
+
+function humanizeSoundToken(raw: string): string | null {
+  const base = raw
+    .trim()
+    .replace(/:\d+$/, '')
+    .replace(/[*!/@].*$/, '')
+    .toLowerCase();
+  if (!base || base === '~' || base === '-' || base === '_' || /^\d+$/.test(base)) {
+    return null;
+  }
+  if (SOUND_LABELS[base]) return SOUND_LABELS[base];
+  if (base.startsWith('gm_')) {
+    return base
+      .slice(3)
+      .replace(/_\d+$/, '')
+      .replace(/_/g, ' ')
+      .replace(/\s+(?:nylon|steel)$/, '')
+      .trim();
+  }
+  return base.replace(/_/g, ' ');
+}
+
+function extractSoundsFromPattern(raw: string): string[] {
+  const tokens = raw.replace(/[[\]<>,()]/g, ' ').split(/\s+/);
+  const out: string[] = [];
+  for (const tok of tokens) {
+    const label = humanizeSoundToken(tok);
+    if (label && !out.includes(label)) out.push(label);
+    if (out.length >= 2) break;
+  }
+  return out;
+}
+
 export function summarizePatch(state: ProjectState): string {
   if (typeof state.notes === 'string' && state.notes.trim()) {
-    const titleMatch = /(?:^|\n)\s*@title\s+(.+)/i.exec(state.notes);
-    const byMatch = /(?:^|\n)\s*@(?:by|author)\s+(.+)/i.exec(state.notes);
-    if (titleMatch?.[1]?.trim()) {
-      const title = titleMatch[1].trim();
-      const by = byMatch?.[1]?.trim();
-      return by
+    const lines = state.notes
+      .split(/\r?\n/)
+      .map((l) => l.replace(/^\/\/\s?/, '').trim())
+      .filter(Boolean);
+    const titleMatch = /(?:^|\n)\s*(?:\/\/\s*)?@title\s+(.+)/i.exec(state.notes);
+    const byMatch = /(?:^|\n)\s*(?:\/\/\s*)?(?:@(?:by|author)|by)\s+(.+)/i.exec(
+      state.notes,
+    );
+    const title = titleMatch?.[1]?.trim() || lines[0];
+    const by = byMatch?.[1]?.trim();
+    if (title) {
+      return by && by !== title
         ? `${title} — ${by} · ${state.cpm} BPM`
         : `${title} · ${state.cpm} BPM`;
     }
   }
-  const tokens: string[] = [];
-  const seen = new Set<string>();
+
+  const sounds: string[] = [];
+  const chords: string[] = [];
+  let scaleLabel = '';
+  let hasPad = false;
+  let hasHydra = false;
+
   for (const node of state.nodes) {
     const data = node.data as Record<string, unknown>;
-    const label =
-      node.type === 'synth-select-node' &&
-      typeof data.sound === 'string' &&
-      data.sound.trim()
-        ? data.sound.trim()
-        : typeof data.title === 'string' && data.title.trim()
-          ? data.title.trim()
-          : (node.type ?? '');
-    if (label && !seen.has(label)) {
-      seen.add(label);
-      tokens.push(label);
+    if (node.type?.startsWith('hydra-')) {
+      hasHydra = true;
+      continue;
     }
-    if (tokens.length >= 6) break;
+    if (node.type === 'pad-node') {
+      hasPad = true;
+    }
+    if (node.type === 'synth-select-node' && typeof data.sound === 'string') {
+      for (const s of extractSoundsFromPattern(data.sound)) {
+        if (!sounds.includes(s)) sounds.push(s);
+      }
+    }
+    if (node.type === 'samples-node' && typeof data.selected === 'string') {
+      const s = humanizeSoundToken(data.selected);
+      if (s && !sounds.includes(s)) sounds.push(s);
+    }
+    if (node.type === 'chord-node' && Array.isArray(data.chords)) {
+      for (const chord of data.chords) {
+        if (typeof chord === 'string' && chord.trim() && !chords.includes(chord.trim())) {
+          chords.push(chord.trim());
+        }
+      }
+    }
+    if (
+      !scaleLabel &&
+      node.type === 'scale-node' &&
+      typeof data.selectedKey === 'string' &&
+      typeof data.selectedScaleType === 'string'
+    ) {
+      scaleLabel = `${data.selectedKey} ${data.selectedScaleType.replace(/:/g, ' ')}`;
+    }
   }
-  const list = tokens.join(', ');
-  return list ? `${list} · ${state.cpm} BPM` : `${state.cpm} BPM`;
+
+  const parts: string[] = [];
+  const topSounds = sounds.slice(0, 3);
+  if (topSounds.length === 2) {
+    parts.push(`${topSounds[0]} & ${topSounds[1]}`);
+  } else if (topSounds.length > 0) {
+    parts.push(topSounds.join(', '));
+  } else if (hasPad) {
+    parts.push('pad');
+  }
+
+  if (chords.length > 0) {
+    parts.push(chords.slice(0, 4).join('–'));
+  } else if (scaleLabel) {
+    parts.push(scaleLabel);
+  }
+
+  if (hasHydra) {
+    parts.push('visuals');
+  }
+
+  parts.push(`${state.cpm} BPM`);
+  return parts.join(' · ');
 }
 
 export function loadDraft(): ProjectState | null {

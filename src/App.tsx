@@ -49,19 +49,22 @@ export default function App() {
   }, [theme]);
 
   useEffect(() => {
-    const onPopState = () => setPathname(window.location.pathname);
+    const onPopState = () => {
+      if (useAppStore.getState().isPlaying) {
+        useAppStore.setState({ isPlaying: false });
+      }
+      setPathname(window.location.pathname);
+    };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
   const navigate = useCallback((nextPath: string) => {
     if (nextPath !== window.location.pathname) {
-      window.history.pushState(null, '', nextPath);
-    }
-    if (nextPath === '/all' || nextPath === '/yours') {
       if (useAppStore.getState().isPlaying) {
         useAppStore.setState({ isPlaying: false });
       }
+      window.history.pushState(null, '', nextPath);
     }
     setPathname(nextPath);
   }, []);
