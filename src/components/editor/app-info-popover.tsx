@@ -17,6 +17,7 @@ export function AppInfoPopover() {
       <PopoverContent
         side="bottom"
         align="end"
+        sideOffset={12}
         className="w-72 rounded-lg text-xs leading-relaxed"
       >
         <h3 className="mb-2 text-sm font-semibold">Strudel Flow</h3>

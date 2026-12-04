@@ -48,7 +48,6 @@ export function FlowsGallery({
   onNavigate: (path: string) => void;
 }) {
   const [items, setItems] = useState<KeptFlowItem[]>([]);
-  const [total, setTotal] = useState(0);
   const [nextBefore, setNextBefore] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -77,7 +76,6 @@ export function FlowsGallery({
       .then((data) => {
         if (cancelled) return;
         setItems(data.items);
-        setTotal(data.total);
         setNextBefore(data.nextBefore);
       })
       .catch((err: unknown) => {
@@ -114,33 +112,25 @@ export function FlowsGallery({
 
   return (
     <div className="h-screen w-full overflow-y-auto bg-background text-foreground">
-      <div className="mx-auto flex min-h-full max-w-6xl flex-col px-6 py-8 sm:px-10 sm:py-12">
-        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border/70 pb-6">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => onNavigate('/')}
-              aria-label="Back to Strudel Flow editor"
+      <div className="flex min-h-full w-full flex-col p-4 sm:p-6">
+        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border/70 pb-4">
+          <div className="flex h-12 items-center">
+            <a
+              href="/"
+              onClick={(event) => {
+                if (event.metaKey || event.ctrlKey || event.button !== 0) return;
+                event.preventDefault();
+                onNavigate('/');
+              }}
+              aria-label="Strudel Flow"
               className="rounded-lg transition-opacity hover:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
             >
               <span
                 aria-hidden="true"
-                className="block size-9 text-foreground"
+                className="block size-10 text-foreground"
                 dangerouslySetInnerHTML={{ __html: logo }}
               />
-            </button>
-            <div>
-              <h1 className="text-base font-semibold tracking-tight">
-                Strudel Flow
-              </h1>
-              <p className="font-mono text-xs text-muted-foreground">
-                {mode === 'all'
-                  ? loading
-                    ? 'Loading flows…'
-                    : `${total.toLocaleString()} ${total === 1 ? 'flow' : 'flows'} kept.`
-                  : `${items.length} kept on this browser.`}
-              </p>
-            </div>
+            </a>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -158,7 +148,7 @@ export function FlowsGallery({
                     : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
-                All flows
+                Gallery
               </button>
               <button
                 type="button"
@@ -207,7 +197,7 @@ export function FlowsGallery({
           )}
 
           {loading ? (
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
               {Array.from({ length: 8 }, (_, idx) => (
                 <div key={idx} className="space-y-2">
                   <div className="aspect-[16/10] animate-pulse rounded-lg border border-border/60 bg-muted/40" />
@@ -220,11 +210,11 @@ export function FlowsGallery({
             <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border py-20 text-center">
               <p className="text-sm font-medium">
                 {mode === 'yours'
-                  ? 'No kept flows on this browser yet.'
-                  : 'No flows kept yet.'}
+                  ? 'No shared flows on this browser yet.'
+                  : 'No flows shared yet.'}
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
-                Build a patch in the editor and click Keep to save it here.
+                Build a patch in the editor and click Share to publish it here.
               </p>
               <button
                 type="button"
@@ -236,7 +226,7 @@ export function FlowsGallery({
             </div>
           ) : (
             <>
-              <ul className="grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+              <ul className="grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
                 {items.map((item) => (
                   <li key={item.id}>
                     <a

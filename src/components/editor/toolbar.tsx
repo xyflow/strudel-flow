@@ -2,13 +2,13 @@ import { useState, type MouseEventHandler } from 'react';
 import { Panel } from '@xyflow/react';
 import logo from '@/assets/logo.svg?raw';
 import {
-  Bookmark,
   Check,
   Code2,
   Copy,
   LayoutGrid,
   Loader2,
   Plus,
+  Share2,
   X,
 } from 'lucide-react';
 import {
@@ -69,12 +69,12 @@ export function EditorToolbar({
       const shareUrl = `${window.location.origin}/${kept.id}`;
       try {
         await navigator.clipboard.writeText(shareUrl);
-        showNotice(`Kept No. ${kept.id} · Link copied`);
+        showNotice(`Shared No. ${kept.id} · Link copied`);
       } catch {
-        showNotice(`Kept No. ${kept.id}`);
+        showNotice(`Shared No. ${kept.id}`);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not keep flow.');
+      setError(err instanceof Error ? err.message : 'Could not share flow.');
     } finally {
       setKeeping(false);
     }
@@ -223,19 +223,19 @@ export function EditorToolbar({
           type="button"
           onClick={handleKeep}
           disabled={!hasNodes || keeping}
-          title="Keep flow and get a share link"
+          title="Share flow and copy link"
           className="nodrag inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
         >
           {keeping ? (
             <Loader2 className="size-3.5 animate-spin" />
           ) : (
-            <Bookmark className="size-3.5" />
+            <Share2 className="size-3.5" />
           )}
-          <span>Keep</span>
+          <span>Share</span>
         </button>
 
         <ControlButton
-          title="All kept flows"
+          title="Gallery"
           onClick={() => onNavigate('/all')}
         >
           <LayoutGrid className="size-4" aria-hidden="true" />
@@ -258,7 +258,8 @@ export function EditorToolbar({
           <PopoverContent
             side="bottom"
             align="end"
-            className="nowheel w-[min(420px,calc(100vw-24px))] rounded-lg p-4"
+            sideOffset={12}
+            className="nowheel w-[min(520px,calc(100vw-24px))] overflow-hidden rounded-lg p-0 shadow-lg"
           >
             <PatternPanel />
           </PopoverContent>
