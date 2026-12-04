@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { communityPatches, type CommunityPatch } from '@/lib/community-patches';
+import { communityPatches, type CommunityPatch } from '@/lib/patch';
 
 export function PatchGallery({
   onLoad,

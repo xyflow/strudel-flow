@@ -2,7 +2,7 @@ import {
   parseMiniNotation,
   serializeMiniNotation,
   type MiniNode,
-} from '@/lib/mini-notation';
+} from '@/lib/strudel/mini-notation';
 import { cn } from '@/lib/utils';
 
 function replaceAtPath(

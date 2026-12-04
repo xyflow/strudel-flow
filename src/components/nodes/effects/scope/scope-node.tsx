@@ -1,11 +1,14 @@
-import type { CustomControlsProps } from '../../define-node';
-import type { ScopeData } from './scope';
 import { useEffect, useRef } from 'react';
+import { analysers, drawTimeScope } from '@strudel/web';
+import type { CustomControlsProps } from '../../types';
 import { ParameterKnob } from '../../shared/parameter-knob';
 import { useAppStore } from '@/store/app-store';
 import { findConnectedComponents } from '@/lib/graph-utils';
-import { drawScope } from '@/lib/strudel-scope';
-import { DEFAULT_SCOPE_SCALE, scopeIdForGroup } from './scope';
+import {
+  DEFAULT_SCOPE_SCALE,
+  scopeIdForGroup,
+  type ScopeData,
+} from './scope';
 
 export function ScopeNode({
   values: data,
@@ -36,12 +39,14 @@ export function ScopeNode({
         element.width = width;
         element.height = height;
       }
-      drawScope(
+      ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+      drawTimeScope(playing ? analysers[scopeId] : undefined, {
+        id: scopeId,
         ctx,
-        scopeId,
-        Number.isFinite(scale) ? scale : DEFAULT_SCOPE_SCALE,
-        playing,
-      );
+        scale: Number.isFinite(scale) ? scale : DEFAULT_SCOPE_SCALE,
+        pos: 0.5,
+        color: getComputedStyle(ctx.canvas).color,
+      });
       if (playing) frame = requestAnimationFrame(draw);
     };
     draw();

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import type Hydra from 'hydra-synth';
 import { useAppStore } from '@/store/app-store';
-import { compileHydraGraph } from '@/lib/hydra-compiler';
+import { compileHydraGraph } from '@/lib/hydra/compiler';
 
 function runHydraCode(hydra: Hydra, rawCode: string) {
   const cleaned = rawCode

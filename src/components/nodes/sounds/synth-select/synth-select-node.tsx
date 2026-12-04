@@ -1,4 +1,4 @@
-import type { CustomControlsProps } from '../../define-node';
+import type { CustomControlsProps } from '../../types';
 import type { VoiceData } from './synth-select';
 import { DEFAULT_SOUND } from './synth-select';
 import {
@@ -11,7 +11,7 @@ import { DRUM_CATEGORIES, SYNTH_CATEGORIES } from '@/data/sounds';
 import { cn } from '@/lib/utils';
 import { soundMap } from '@strudel/web';
 import { useEffect, useMemo, useState } from 'react';
-import { signals } from '@/lib/strudel-calls';
+import { signals } from '@/lib/strudel/calls';
 import { CategorySelectItems } from './category-select-items';
 
 const waveforms = [
@@ -42,7 +42,13 @@ export function SynthSelectNode({
   values: data,
   onChange,
 }: CustomControlsProps<VoiceData>) {
-  const sound = data.sound || DEFAULT_SOUND;
+  const sound = data.signal
+    ? data.signal === 'tri'
+      ? 'triangle'
+      : data.signal === 'saw'
+        ? 'sawtooth'
+        : data.signal
+    : data.sound || DEFAULT_SOUND;
   const [available, setAvailable] = useState<string[]>([]);
 
   useEffect(
@@ -63,11 +69,22 @@ export function SynthSelectNode({
   const selectValue = sound || '';
 
   const handleSoundChange = (value: string) => {
-    onChange({ sound: value });
+    if (data.signal) {
+      onChange({
+        signal:
+          value === 'triangle'
+            ? 'tri'
+            : value === 'sawtooth'
+              ? 'saw'
+              : value,
+      });
+    } else {
+      onChange({ sound: value });
+    }
   };
 
   const handleSelectChange = (picked: string) => {
-    onChange({ sound: picked });
+    handleSoundChange(picked);
   };
 
   return (

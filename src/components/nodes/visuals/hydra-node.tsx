@@ -1,5 +1,5 @@
 import { Eye, EyeOff } from 'lucide-react';
-import type { CustomControlsProps } from '../define-node';
+import type { CustomControlsProps } from '../types';
 import { cn } from '@/lib/utils';
 
 export type HydraData = {

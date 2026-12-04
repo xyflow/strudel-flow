@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { CustomControlsProps } from '../../define-node';
+import type { CustomControlsProps } from '../../types';
 import {
   NOTES,
   DEFAULTS,
@@ -7,7 +7,7 @@ import {
   type PadData,
   type PadMode,
 } from './pad';
-import { getSchedulerNow } from '@/lib/strudel-clock';
+import { getSchedulerNow } from '@/lib/strudel/compiler';
 import { CellState, ModifierDropdown } from './modifiers';
 import { PadSettingsAccordion } from './pad-controls';
 

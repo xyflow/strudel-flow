@@ -1,10 +1,10 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { Layers, Ungroup } from 'lucide-react';
 import { NodeContextMenu } from './node-context-menu';
 import { Panel, ReactFlow, type OnNodeDrag } from '@xyflow/react';
 import { useShallow } from 'zustand/react/shallow';
 
-import { nodeTypes, type AppNode } from '@/components/nodes/registry';
+import { nodeTypes, type AppNode } from '@/components/nodes/nodes';
 import { useAppStore } from '@/store/app-store';
 import { EditorToolbar } from './toolbar';
 import { HydraBackground } from './hydra-background';
@@ -12,9 +12,9 @@ import { useUrlState } from '@/hooks/use-url-state';
 import { useWorkflowRunner } from '@/hooks/use-workflow-runner';
 import { useKeyboardShortcuts } from '@/hooks/use-keyboard-shortcuts';
 import { useNodeClipboard } from '@/hooks/use-node-clipboard';
-import { useThemeCss } from '@/hooks/use-theme-css';
+import { themeStyles } from '@/data/css/themes';
 import { fitViewOptions } from './fit-view-options';
-import { compileHydraGraph } from '@/lib/hydra-compiler';
+import { compileHydraGraph } from '@/lib/hydra/compiler';
 import {
   getAbsolutePosition,
   getNodeDimensions,
@@ -65,7 +65,13 @@ export default function Editor() {
       ungroupNode: state.ungroupNode,
     })),
   );
-  useThemeCss(theme);
+  useEffect(() => {
+    const style = document.createElement('style');
+    style.id = 'theme-css';
+    style.textContent = themeStyles[theme] ?? themeStyles.caffeine;
+    document.head.appendChild(style);
+    return () => style.remove();
+  }, [theme]);
 
   const selectedAudioNodes = useMemo(
     () =>

@@ -4,17 +4,17 @@ import { soundMap } from '@strudel/web';
 import {
   expressionControls,
   replaceExpressionControl,
-} from '@/lib/expression-controls';
-import { hasMiniSyntax, parseMiniNotation } from '@/lib/mini-notation';
+} from '@/lib/strudel/expression-controls';
+import { hasMiniSyntax, parseMiniNotation } from '@/lib/strudel/mini-notation';
 import { MiniNotationView } from './mini-notation-view';
 import { ParameterKnob } from '../../shared/parameter-knob';
-import { callKnobRange } from '@/lib/call-knob';
+import { callKnobRange } from './call-knob';
 import {
   isExpressionValue,
   signals,
   type CallValue,
   type StrudelCall,
-} from '@/lib/strudel-calls';
+} from '@/lib/strudel/calls';
 import { KEY_OPTIONS } from '@/data/sounds';
 
 const displayValue = (value: CallValue) =>

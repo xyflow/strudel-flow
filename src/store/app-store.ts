@@ -8,7 +8,7 @@ import {
 } from '@xyflow/react';
 import { nanoid } from 'nanoid';
 
-import type { AppNode } from '@/components/nodes/registry';
+import type { AppNode } from '@/components/nodes/types';
 import { initialEdges, initialNodes } from '@/data/workflow-data';
 import {
   findConnectedComponents,

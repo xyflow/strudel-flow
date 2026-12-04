@@ -1,11 +1,11 @@
-import type { CustomControlsProps } from '../define-node';
+import type { CustomControlsProps } from '../types';
 import { ParameterKnob } from '../shared/parameter-knob';
 import {
   defaultParamsForOp,
   HYDRA_OPS_BY_KIND,
   HYDRA_OPS_BY_NAME,
   type HydraOpKind,
-} from '@/lib/hydra-catalog';
+} from '@/lib/hydra/catalog';
 
 export type HydraOpData = {
   op?: string;

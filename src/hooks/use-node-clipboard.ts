@@ -1,18 +1,43 @@
 import { useEffect, useState } from 'react';
-import { useReactFlow } from '@xyflow/react';
+import { useReactFlow, type Edge } from '@xyflow/react';
 import { nanoid } from 'nanoid';
 import { useAppStore } from '@/store/app-store';
-import { copySelectedNodes } from '@/lib/node-clipboard';
-import { codeToNodes } from '@/lib/code-to-nodes';
-import { generateOutput } from '@/lib/strudel';
-import { compileHydraGraph } from '@/lib/hydra-compiler';
-import { HYDRA_NODE_TYPES } from '@/lib/hydra-catalog';
+import { codeToNodes } from '@/lib/strudel/to-nodes';
+import { generateOutput } from '@/lib/strudel/compiler';
+import { compileHydraGraph } from '@/lib/hydra/compiler';
+import { HYDRA_NODE_TYPES } from '@/lib/hydra/catalog';
 import {
   findConnectedComponents,
   sortNodesParentsFirst,
 } from '@/lib/graph-utils';
-import { serializeLiteral } from '@/lib/strudel-calls';
-import { nodeDefinitions, type AppNode } from '@/components/nodes/registry';
+import { serializeLiteral } from '@/lib/strudel/calls';
+import { nodeDefinitions, type AppNode } from '@/components/nodes/nodes';
+
+function copySelectedNodes(graph: {
+  nodes: AppNode[];
+  edges: Edge[];
+}): { nodes: AppNode[]; edges: Edge[] } | null {
+  const selected = graph.nodes.filter((node) => node.selected);
+  if (!selected.length) return null;
+  const ids = new Set(selected.map((node) => node.id));
+  let added = true;
+  while (added) {
+    added = false;
+    for (const node of graph.nodes) {
+      if (node.parentId && ids.has(node.parentId) && !ids.has(node.id)) {
+        ids.add(node.id);
+        added = true;
+      }
+    }
+  }
+  const nodes = graph.nodes.filter((node) => ids.has(node.id));
+  return structuredClone({
+    nodes,
+    edges: graph.edges.filter(
+      (edge) => ids.has(edge.source) && ids.has(edge.target),
+    ),
+  });
+}
 
 function editing(target: EventTarget | null) {
   return (
@@ -52,7 +77,6 @@ export function useNodeClipboard() {
             (node) =>
               nodeDefinitions[node.type]?.category === 'Audio Effects' &&
               node.type !== 'samples-node' &&
-              node.type !== 'note-node' &&
               !HYDRA_NODE_TYPES.has(node.type),
           );
           code = generateOutput(

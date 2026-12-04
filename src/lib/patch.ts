@@ -1,16 +1,151 @@
+import LZString from 'lz-string';
 import { nanoid } from 'nanoid';
-import type { Edge } from '@xyflow/react';
+import type { Edge, Node } from '@xyflow/react';
 import { useAppStore } from '@/store/app-store';
-import { nodeTypes, type AppNode } from '@/components/nodes/registry';
+import { nodeTypes, type AppNode } from '@/components/nodes/nodes';
 import { createDefaultGrid } from '@/components/nodes/instruments/pad/pad';
 import { DEFAULTS as SCALE_DEFAULTS } from '@/components/nodes/effects/scale/scale';
 import { sortNodesParentsFirst } from './graph-utils';
-import type { ProjectState } from './project-state';
+
+const {
+  compressToEncodedURIComponent,
+  decompressFromEncodedURIComponent,
+  decompressFromBase64,
+} = LZString;
+
+export interface ProjectState {
+  name?: string;
+  author?: string;
+  description?: string;
+  nodes: Node[];
+  edges: Edge[];
+  theme: string;
+  cpm: string;
+  bpc?: string;
+}
+
+export type CommunityPatch = {
+  id: string;
+  name: string;
+  author: string;
+  description: string;
+  state: ProjectState;
+};
+
+function validateState(value: unknown): ProjectState | null {
+  if (!value || typeof value !== 'object') return null;
+  const state = value as ProjectState;
+  if (
+    !Array.isArray(state.nodes) ||
+    !Array.isArray(state.edges) ||
+    typeof state.theme !== 'string' ||
+    !Number.isFinite(Number(state.cpm)) ||
+    Number(state.cpm) <= 0 ||
+    (state.bpc !== undefined &&
+      (!Number.isFinite(Number(state.bpc)) || Number(state.bpc) <= 0))
+  )
+    return null;
+  if (
+    ['name', 'author', 'description'].some((key) => {
+      const field = (value as Record<string, unknown>)[key];
+      return field !== undefined && typeof field !== 'string';
+    })
+  )
+    return null;
+  const ids = new Set<string>();
+  for (const node of state.nodes) {
+    if (
+      !node ||
+      typeof node.id !== 'string' ||
+      ids.has(node.id) ||
+      typeof node.type !== 'string' ||
+      !node.data ||
+      typeof node.data !== 'object' ||
+      !node.position ||
+      !Number.isFinite(node.position.x) ||
+      !Number.isFinite(node.position.y)
+    )
+      return null;
+    ids.add(node.id);
+  }
+  if (
+    state.edges.some(
+      (edge) =>
+        !edge ||
+        typeof edge.id !== 'string' ||
+        !ids.has(edge.source) ||
+        !ids.has(edge.target),
+    )
+  )
+    return null;
+  return { ...state, cpm: String(state.cpm), bpc: String(state.bpc ?? '4') };
+}
+
+export function stateFromJson(json: string): ProjectState | null {
+  try {
+    return validateState(JSON.parse(json));
+  } catch (error) {
+    console.error('Failed to parse state from JSON:', error);
+    return null;
+  }
+}
+
+export function getShareUrl(
+  state: ProjectState,
+  baseUrl = window.location.href,
+): string {
+  const url = new URL(baseUrl);
+  url.searchParams.delete('state');
+  url.hash = `patch=${compressToEncodedURIComponent(JSON.stringify(state))}`;
+  return url.toString();
+}
+
+export function loadFromUrl(href = window.location.href): ProjectState | null {
+  const url = new URL(href);
+  const legacy = url.searchParams.get('state');
+  if (legacy) {
+    try {
+      return stateFromJson(decompressFromBase64(legacy) || '');
+    } catch {
+      return null;
+    }
+  }
+  const param = new URLSearchParams(url.hash.slice(1)).get('patch');
+  if (!param) return null;
+  try {
+    const json =
+      decompressFromEncodedURIComponent(param) || decompressFromBase64(param);
+    return json ? validateState(JSON.parse(json)) : null;
+  } catch (error) {
+    console.error('Failed to decode state:', error);
+    return null;
+  }
+}
+
+export function downloadState(
+  state: ProjectState,
+  filename = 'strudel-flow-project.json',
+): void {
+  const blob = new Blob([JSON.stringify(state, null, 2)], {
+    type: 'application/json',
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
 
 type LegacyDrumRow = {
   instrument?: string;
   pattern?: boolean[];
-  modifiers?: Record<number, { type: 'off' } | { type: 'modifier'; value: string }>;
+  modifiers?: Record<
+    number,
+    { type: 'off' } | { type: 'modifier'; value: string }
+  >;
 };
 
 function migrateLegacyPatch(
@@ -25,23 +160,34 @@ function migrateLegacyPatch(
       nodes.push({
         ...(raw as AppNode),
         type: 'synth-select-node',
-        data: {
-          ...raw.data,
-          title: 'Sound',
-        },
+        data: { ...raw.data, title: 'Sound' },
       });
+      continue;
+    }
+
+    if (raw.type === 'reverb-node') {
+      nodes.push({ ...(raw as AppNode), type: 'room-node' });
+      continue;
+    }
+
+    if (raw.type === 'gain-node') {
+      nodes.push({ ...(raw as AppNode), type: 'level-node' });
       continue;
     }
 
     const legacyRows = Array.isArray(raw.data?.rows)
       ? (raw.data.rows as LegacyDrumRow[])
       : null;
-    if (raw.type === 'beat-machine-node' || (raw.type === 'pad-node' && legacyRows)) {
+    if (
+      raw.type === 'beat-machine-node' ||
+      (raw.type === 'pad-node' && legacyRows)
+    ) {
       const rows = legacyRows ?? [];
-      const activeRows = rows.filter((row) =>
-        Array.isArray(row.pattern) && row.pattern.some(Boolean),
+      const activeRows = rows.filter(
+        (row) => Array.isArray(row.pattern) && row.pattern.some(Boolean),
       );
-      const rowsToMigrate = activeRows.length > 0 ? activeRows : rows.slice(0, 1);
+      const rowsToMigrate =
+        activeRows.length > 0 ? activeRows : rows.slice(0, 1);
       const modifiersEnabled = Boolean(raw.data?.modifiersEnabled);
       const outgoing = edges.filter((edge) => edge.source === raw.id);
       edges = edges.filter((edge) => edge.source !== raw.id);
@@ -247,3 +393,26 @@ export function applyPatch(state: ProjectState): boolean {
   });
   return true;
 }
+
+const patchFiles = import.meta.glob<string>('../../patches/*.json', {
+  eager: true,
+  query: '?raw',
+  import: 'default',
+});
+
+export const communityPatches: CommunityPatch[] = Object.entries(patchFiles)
+  .flatMap(([id, json]) => {
+    const state = stateFromJson(json);
+    if (!state) return [];
+    const { name, author, description = '' } = state;
+    if (
+      typeof name !== 'string' ||
+      !name.trim() ||
+      typeof author !== 'string' ||
+      !author.trim() ||
+      typeof description !== 'string'
+    )
+      return [];
+    return [{ id, name, author, description, state }];
+  })
+  .sort((a, b) => a.name.localeCompare(b.name));

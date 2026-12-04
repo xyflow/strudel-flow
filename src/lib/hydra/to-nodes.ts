@@ -6,7 +6,7 @@ import {
   defaultParamsForOp,
   HYDRA_OPS_BY_NAME,
   hydraNodeTypeForKind,
-} from './hydra-catalog';
+} from './catalog';
 
 type BuiltHydraSubtree = {
   nodes: AppNode[];

@@ -3,16 +3,16 @@ import {
   parseScaleString,
   type ScaleData,
 } from '@/components/nodes/effects/scale/scale';
-import { hydraCodeToNodes } from './hydra-to-nodes';
+import { hydraCodeToNodes } from '../hydra/to-nodes';
 import {
   isExpressionValue,
   serializeCalls,
   signals,
   type StrudelCall,
-} from './strudel-calls';
+} from './calls';
 import { expressionControls } from './expression-controls';
 import { hasMiniSyntax, parseMiniNotation } from './mini-notation';
-import { sortNodesParentsFirst } from './graph-utils';
+import { sortNodesParentsFirst } from '../graph-utils';
 import { nanoid } from 'nanoid';
 import type { Edge } from '@xyflow/react';
 import type { AppNode } from '@/components/nodes/types';
@@ -20,7 +20,7 @@ import {
   parsePatternProgram,
   type ParsedProgramMetadata,
   type PatternPart,
-} from './parse-pattern-program';
+} from './parse';
 
 type Built = {
   nodes: AppNode[];

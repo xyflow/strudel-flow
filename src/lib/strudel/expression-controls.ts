@@ -1,6 +1,6 @@
 import { parseExpressionAt, type Expression } from 'acorn';
 
-import { signals } from './strudel-calls';
+import { signals } from './calls';
 export type ExpressionControl = {
   start: number;
   end: number;

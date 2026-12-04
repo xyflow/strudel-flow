@@ -5,7 +5,7 @@ import {
   type ModuleDeclaration,
   type Statement,
 } from 'acorn';
-import { expressionValue, signals, type StrudelCall } from './strudel-calls';
+import { expressionValue, signals, type StrudelCall } from './calls';
 
 type ProgramStatement = Statement | ModuleDeclaration;
 

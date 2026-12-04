@@ -1,4 +1,4 @@
-import { serializeLiteral } from '@/lib/strudel-calls';
+import { serializeLiteral } from '@/lib/strudel/calls';
 
 export type VoiceData = { sound?: string; signal?: string; soundCall?: string; rawSound?: boolean };
 

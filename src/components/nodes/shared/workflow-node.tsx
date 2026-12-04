@@ -1,8 +1,11 @@
 import { useState } from 'react';
 import { Code2, Ellipsis, Trash2, Volume2, VolumeX } from 'lucide-react';
 import { Position } from '@xyflow/react';
-import { WorkflowNodeData, AppNodeType } from '@/components/nodes/registry';
-import { nodeDefinitions } from '@/components/nodes/registry';
+import {
+  nodeDefinitions,
+  type AppNodeType,
+  type WorkflowNodeData,
+} from '@/components/nodes/nodes';
 import { BaseNode } from '@/components/nodes/shared/base-node';
 import { useAppStore } from '@/store/app-store';
 import PatternPopup from '@/components/nodes/shared/pattern-popup';

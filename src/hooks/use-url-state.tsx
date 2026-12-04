@@ -1,6 +1,10 @@
 import { useEffect } from 'react';
-import { getShareUrl, loadFromUrl } from '@/lib/project-state';
-import { applyPatch, capturePatch } from '@/lib/patch-state';
+import {
+  applyPatch,
+  capturePatch,
+  getShareUrl,
+  loadFromUrl,
+} from '@/lib/patch';
 import { useAppStore } from '@/store/app-store';
 
 export function useUrlState() {

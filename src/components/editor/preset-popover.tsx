@@ -7,9 +7,14 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover';
 import { Button } from '@/components/ui/button';
-import { capturePatch, applyPatch } from '@/lib/patch-state';
-import { downloadState, getShareUrl, stateFromJson } from '@/lib/project-state';
-import type { ProjectState } from '@/lib/project-state';
+import {
+  applyPatch,
+  capturePatch,
+  downloadState,
+  getShareUrl,
+  stateFromJson,
+  type ProjectState,
+} from '@/lib/patch';
 import { PatchGallery } from './patch-gallery';
 import { PatternPanel } from './pattern-panel';
 import { ControlButton } from './control-button';

@@ -1,7 +1,7 @@
 import type { Edge } from '@xyflow/react';
 import type { AppNode } from '@/components/nodes/types';
-import { formatHydraCall, HYDRA_NODE_TYPES } from './hydra-catalog';
-import { orderPatternNodes } from './order-pattern-nodes';
+import { formatHydraCall, HYDRA_NODE_TYPES } from './catalog';
+import { orderPatternNodes } from '../graph-utils';
 
 export type CompiledHydraProgram = {
   active: boolean;

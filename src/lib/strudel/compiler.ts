@@ -1,18 +1,28 @@
-import { type StrudelCall, serializeLiteral } from './strudel-calls';
+import { type StrudelCall, serializeLiteral } from './calls';
 import { scopeIdForGroup } from '@/components/nodes/effects/scope/scope';
 import {
   chordCycleCount,
   singleChordPattern,
   type ChordData,
 } from '@/components/nodes/instruments/chord/chord';
-import { Edge } from '@xyflow/react';
-import { nodeDefinitions, type AppNode } from '@/components/nodes/registry';
+import type { Edge } from '@xyflow/react';
+import { nodeDefinitions, type AppNode } from '@/components/nodes/nodes';
 import {
   collectEffectiveEdges,
   findConnectedComponents,
   NON_AUDIO_NODE_TYPES,
-} from './graph-utils';
-import { orderPatternNodes } from './order-pattern-nodes';
+  orderPatternNodes,
+} from '../graph-utils';
+
+let _schedulerNow: (() => number) | null = null;
+
+export function setSchedulerNow(fn: () => number) {
+  _schedulerNow = fn;
+}
+
+export function getSchedulerNow(): number {
+  return _schedulerNow?.() ?? 0;
+}
 
 function isSoundSource(node: AppNode): boolean {
   if (node.data.argumentBranch) return false;

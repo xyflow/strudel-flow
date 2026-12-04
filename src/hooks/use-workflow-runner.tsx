@@ -1,15 +1,19 @@
-import '@/lib/strudel-scope';
 import { useEffect, useMemo, useRef } from 'react';
 import { useAppStore } from '@/store/app-store';
-import { generateOutput } from '@/lib/strudel';
+import { generateOutput, setSchedulerNow } from '@/lib/strudel/compiler';
 import {
+  Pattern,
   initStrudel,
   evaluate,
   hush,
   samples,
   type StrudelSession,
 } from '@strudel/web';
-import { setSchedulerNow } from '@/lib/strudel-clock';
+
+Pattern.prototype._scope = function ({ id = 1 } = {}) {
+  return this.analyze(id);
+};
+Pattern.prototype._tscope = Pattern.prototype._scope;
 
 const ready: Promise<StrudelSession> = initStrudel().then(
   (session: StrudelSession) => {

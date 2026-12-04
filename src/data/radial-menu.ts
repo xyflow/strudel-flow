@@ -1,5 +1,5 @@
 import { AudioLines, Piano, SlidersHorizontal, Sparkles } from 'lucide-react';
-import { nodeDefinitions } from '@/components/nodes/registry';
+import { nodeDefinitions } from '@/components/nodes/nodes';
 export const radialMenuItems = [
   { label: 'Instruments', category: 'Instruments', icon: Piano },
   { label: 'Sounds', category: 'Synths', icon: AudioLines },

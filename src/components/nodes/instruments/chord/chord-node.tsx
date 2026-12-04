@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Plus, X } from 'lucide-react';
-import type { CustomControlsProps } from '../../define-node';
-import { getSchedulerNow } from '@/lib/strudel-clock';
+import type { CustomControlsProps } from '../../types';
+import { getSchedulerNow } from '@/lib/strudel/compiler';
 import {
   detectChordName,
   legacyToChordBars,

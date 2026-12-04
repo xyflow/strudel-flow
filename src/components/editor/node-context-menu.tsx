@@ -17,7 +17,7 @@ import {
 import {
   createNodeByType,
   type AppNodeType,
-} from '@/components/nodes/registry';
+} from '@/components/nodes/nodes';
 import { iconMapping } from '@/data/icon-mapping';
 import { radialMenuItems } from '@/data/radial-menu';
 import { useAppStore } from '@/store/app-store';

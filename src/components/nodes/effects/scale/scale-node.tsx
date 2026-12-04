@@ -1,5 +1,5 @@
 import { Minus, Plus } from 'lucide-react';
-import type { CustomControlsProps } from '../../define-node';
+import type { CustomControlsProps } from '../../types';
 import {
   Select,
   SelectContent,

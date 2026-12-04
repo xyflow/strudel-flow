@@ -1,7 +1,6 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { ReactFlowProvider } from '@xyflow/react';
-import AppLayout from '@/components/layouts/app-layout';
 import Editor from '@/components/editor/editor';
 
 import './index.css';
@@ -9,9 +8,11 @@ import './index.css';
 ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
   <React.StrictMode>
     <ReactFlowProvider>
-      <AppLayout>
-        <Editor />
-      </AppLayout>
+      <div className="relative h-screen w-full overflow-hidden">
+        <main className="h-full w-full">
+          <Editor />
+        </main>
+      </div>
     </ReactFlowProvider>
   </React.StrictMode>,
 );

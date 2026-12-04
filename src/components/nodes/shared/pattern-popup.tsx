@@ -1,7 +1,7 @@
 import { useCopyText } from '@/hooks/use-copy-text';
 import { Check, Copy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { nodeDefinitions } from '../registry';
+import { nodeDefinitions } from '../nodes';
 import { useAppStore } from '@/store/app-store';
 
 export default function PatternPopup({
