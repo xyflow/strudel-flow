@@ -133,7 +133,10 @@ export async function GET(request: Request): Promise<Response> {
     }
   }
 
-  const pageUrl = `${origin}/${id}`;
+  const pageUrl =
+    process.env.VERCEL_ENV === 'production'
+      ? `https://xyflow.com/strudel-flow/${id}`
+      : `${origin}/${id}`;
   const label = `Strudel Flow No. ${id.toLocaleString()}`;
   const summary = flow?.summary?.trim() || '';
   const title = summary ? `${label} — ${summary}` : label;
@@ -173,3 +176,5 @@ export async function GET(request: Request): Promise<Response> {
     },
   });
 }
+
+export const HEAD = GET;

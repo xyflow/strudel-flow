@@ -1,6 +1,7 @@
 import type { Edge, Node } from '@xyflow/react';
 import { createStarterNodes, useAppStore } from '@/store/app-store';
 import { nodeTypes, type AppNode } from '@/components/nodes/nodes';
+import { appPath } from './routes';
 
 const DRAFT_KEY = 'strudel-flow:draft';
 const KEPT_IDS_KEY = 'strudel-flow:kept';
@@ -319,7 +320,7 @@ export async function keepFlow(
   state: ProjectState,
   thumbnail: string,
 ): Promise<KeptFlowItem> {
-  const res = await fetch('/api/flows', {
+  const res = await fetch(appPath('/api/flows'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -357,7 +358,7 @@ export async function fetchFlows(
     params.set('before', String(options.before));
   }
   const query = params.toString();
-  const res = await fetch(`/api/flows${query ? `?${query}` : ''}`);
+  const res = await fetch(appPath(`/api/flows${query ? `?${query}` : ''}`));
   const payload = (await res.json().catch(() => ({}))) as {
     error?: string;
     items?: KeptFlowItem[];
@@ -375,7 +376,7 @@ export async function fetchFlows(
 }
 
 export async function fetchFlow(id: number): Promise<KeptFlowDetail> {
-  const res = await fetch(`/api/flows?id=${id}`);
+  const res = await fetch(appPath(`/api/flows?id=${id}`));
   const payload = (await res.json().catch(() => ({}))) as {
     error?: string;
   } & Partial<KeptFlowDetail>;

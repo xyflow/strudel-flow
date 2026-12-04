@@ -27,6 +27,7 @@ import { FlowNotes } from './flow-notes';
 import { useAppStore } from '@/store/app-store';
 import { capturePatch, clearDraft, keepFlow } from '@/lib/patch';
 import { captureFlowThumbnail } from '@/lib/capture-thumb';
+import { appPath, appUrl } from '@/lib/routes';
 import { markFlowKept } from '@/hooks/use-draft-state';
 
 export function EditorToolbar({
@@ -83,7 +84,7 @@ export function EditorToolbar({
       const kept = await keepFlow(state, thumbnail);
       markFlowKept(kept.id);
       onNavigate(`/${kept.id}`);
-      const shareUrl = `${window.location.origin}/${kept.id}`;
+      const shareUrl = appUrl(`/${kept.id}`);
       const isTouch =
         typeof window.matchMedia === 'function' &&
         window.matchMedia('(pointer: coarse)').matches;
@@ -120,9 +121,7 @@ export function EditorToolbar({
   const handleCopyFlowLink = async () => {
     if (flowId === null) return;
     try {
-      await navigator.clipboard.writeText(
-        `${window.location.origin}/${flowId}`,
-      );
+      await navigator.clipboard.writeText(appUrl(`/${flowId}`));
       setCopiedId(true);
       window.setTimeout(() => setCopiedId(false), 1800);
     } catch {
@@ -137,7 +136,7 @@ export function EditorToolbar({
         className="m-4! flex h-12 items-center gap-2.5 sm:m-6!"
       >
         <a
-          href="/"
+          href={appPath('/')}
           title="Start over"
           onClick={(event) => {
             if (event.metaKey || event.ctrlKey || event.button !== 0) return;

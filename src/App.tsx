@@ -3,6 +3,7 @@ import { ReactFlowProvider } from '@xyflow/react';
 import Editor from '@/components/editor/editor';
 import { FlowsGallery } from '@/components/gallery/flows-gallery';
 import { themeStyles } from '@/data/css/themes';
+import { appPath, stripBasePath } from '@/lib/routes';
 import { useAppStore } from '@/store/app-store';
 
 type Route =
@@ -10,7 +11,7 @@ type Route =
   | { view: 'gallery'; mode: 'all' | 'yours' };
 
 function parseRoute(pathname: string): Route {
-  const clean = pathname.replace(/\/+$/, '') || '/';
+  const clean = stripBasePath(pathname);
   if (clean === '/all') return { view: 'gallery', mode: 'all' };
   if (clean === '/yours') return { view: 'gallery', mode: 'yours' };
   const match = /^\/(\d+)$/.exec(clean);
@@ -60,13 +61,14 @@ export default function App() {
   }, []);
 
   const navigate = useCallback((nextPath: string) => {
-    if (nextPath !== window.location.pathname) {
+    const fullPath = appPath(nextPath);
+    if (fullPath !== window.location.pathname) {
       if (useAppStore.getState().isPlaying) {
         useAppStore.setState({ isPlaying: false });
       }
-      window.history.pushState(null, '', nextPath);
+      window.history.pushState(null, '', fullPath);
     }
-    setPathname(nextPath);
+    setPathname(fullPath);
   }, []);
 
   const route = parseRoute(pathname);

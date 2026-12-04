@@ -8,6 +8,7 @@ import {
   resetCanvas,
   type KeptFlowItem,
 } from '@/lib/patch';
+import { appPath } from '@/lib/routes';
 
 function formatFlowTime(iso: string): string {
   const date = new Date(iso);
@@ -116,7 +117,7 @@ export function FlowsGallery({
         <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border/70 pb-4">
           <div className="flex h-12 items-center">
             <a
-              href="/"
+              href={appPath('/')}
               onClick={(event) => {
                 if (event.metaKey || event.ctrlKey || event.button !== 0) return;
                 event.preventDefault();
@@ -230,7 +231,7 @@ export function FlowsGallery({
                 {items.map((item) => (
                   <li key={item.id}>
                     <a
-                      href={`/${item.id}`}
+                      href={appPath(`/${item.id}`)}
                       onClick={(event) => {
                         if (
                           event.metaKey ||
