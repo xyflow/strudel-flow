@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { Layers, Ungroup } from 'lucide-react';
 import { NodeContextMenu } from './node-context-menu';
 import { Panel, ReactFlow, type OnNodeDrag } from '@xyflow/react';
@@ -8,11 +8,10 @@ import { nodeTypes, type AppNode } from '@/components/nodes/nodes';
 import { useAppStore } from '@/store/app-store';
 import { EditorToolbar } from './toolbar';
 import { HydraBackground } from './hydra-background';
-import { useUrlState } from '@/hooks/use-url-state';
+import { useDraftState } from '@/hooks/use-draft-state';
 import { useWorkflowRunner } from '@/hooks/use-workflow-runner';
 import { useKeyboardShortcuts } from '@/hooks/use-keyboard-shortcuts';
 import { useNodeClipboard } from '@/hooks/use-node-clipboard';
-import { themeStyles } from '@/data/css/themes';
 import { fitViewOptions } from './fit-view-options';
 import { compileHydraGraph } from '@/lib/hydra/compiler';
 import {
@@ -36,8 +35,14 @@ function isDescendantOf(
   return false;
 }
 
-export default function Editor() {
-  useUrlState();
+export default function Editor({
+  flowId = null,
+  onNavigate,
+}: {
+  flowId?: number | null;
+  onNavigate: (path: string) => void;
+}) {
+  useDraftState(flowId);
   useWorkflowRunner();
   useKeyboardShortcuts();
   const clipboard = useNodeClipboard();
@@ -45,7 +50,6 @@ export default function Editor() {
   const {
     nodes,
     edges,
-    theme,
     onNodesChange,
     onEdgesChange,
     onConnect,
@@ -56,7 +60,6 @@ export default function Editor() {
     useShallow((state) => ({
       nodes: state.nodes,
       edges: state.edges,
-      theme: state.theme,
       onNodesChange: state.onNodesChange,
       onEdgesChange: state.onEdgesChange,
       onConnect: state.onConnect,
@@ -65,13 +68,6 @@ export default function Editor() {
       ungroupNode: state.ungroupNode,
     })),
   );
-  useEffect(() => {
-    const style = document.createElement('style');
-    style.id = 'theme-css';
-    style.textContent = themeStyles[theme] ?? themeStyles.caffeine;
-    document.head.appendChild(style);
-    return () => style.remove();
-  }, [theme]);
 
   const selectedAudioNodes = useMemo(
     () =>
@@ -179,7 +175,11 @@ export default function Editor() {
             fitViewOptions={fitViewOptions}
             className="relative z-10"
           >
-            <EditorToolbar onAddNode={onAddNode} />
+            <EditorToolbar
+              flowId={flowId}
+              onNavigate={onNavigate}
+              onAddNode={onAddNode}
+            />
             {(canGroupIntoStack || selectedStackGroup) && (
               <Panel
                 position="bottom-center"

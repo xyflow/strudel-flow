@@ -1,26 +1,97 @@
+import { useState, type MouseEventHandler } from 'react';
 import { Panel } from '@xyflow/react';
 import logo from '@/assets/logo.svg?raw';
-import { Plus, X } from 'lucide-react';
-import type { MouseEventHandler } from 'react';
+import {
+  Bookmark,
+  Check,
+  Code2,
+  Copy,
+  LayoutGrid,
+  Loader2,
+  Plus,
+  X,
+} from 'lucide-react';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
 import { ControlButton } from './control-button';
 import { AppearancePopover } from './appearance-popover';
 import { AppInfoPopover } from './app-info-popover';
-import { useAppStore } from '@/store/app-store';
+import { PatternPanel } from './pattern-panel';
 import { PlayPauseButton } from './play-pause-button';
 import { ZoomSlider } from './zoom-slider';
-import { PresetPopover } from './preset-popover';
+import { useAppStore } from '@/store/app-store';
+import { capturePatch, keepFlow } from '@/lib/patch';
+import { captureFlowThumbnail } from '@/lib/capture-thumb';
+import { markFlowKept } from '@/hooks/use-draft-state';
 
 export function EditorToolbar({
+  flowId,
+  onNavigate,
   onAddNode,
 }: {
+  flowId: number | null;
+  onNavigate: (path: string) => void;
   onAddNode: MouseEventHandler<HTMLButtonElement>;
 }) {
   const cpm = useAppStore((state) => state.cpm);
   const setCpm = useAppStore((state) => state.setCpm);
   const bpc = useAppStore((state) => state.bpc);
   const setBpc = useAppStore((state) => state.setBpc);
+  const hasNodes = useAppStore((state) => state.nodes.length > 0);
   const error = useAppStore((state) => state.error);
   const setError = useAppStore((state) => state.setError);
+
+  const [keeping, setKeeping] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState(false);
+
+  const showNotice = (message: string) => {
+    setNotice(message);
+    window.setTimeout(() => {
+      setNotice((current) => (current === message ? null : current));
+    }, 3200);
+  };
+
+  const handleKeep = async () => {
+    if (keeping || !hasNodes) return;
+    setKeeping(true);
+    setError(null);
+    try {
+      const state = capturePatch();
+      const nodes = useAppStore.getState().nodes;
+      const thumbnail = await captureFlowThumbnail(nodes);
+      const kept = await keepFlow(state, thumbnail);
+      markFlowKept(kept.id);
+      onNavigate(`/${kept.id}`);
+      const shareUrl = `${window.location.origin}/${kept.id}`;
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        showNotice(`Kept No. ${kept.id} · Link copied`);
+      } catch {
+        showNotice(`Kept No. ${kept.id}`);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not keep flow.');
+    } finally {
+      setKeeping(false);
+    }
+  };
+
+  const handleCopyFlowLink = async () => {
+    if (flowId === null) return;
+    try {
+      await navigator.clipboard.writeText(
+        `${window.location.origin}/${flowId}`,
+      );
+      setCopiedId(true);
+      window.setTimeout(() => setCopiedId(false), 1800);
+    } catch {
+      // Clipboard unavailable
+    }
+  };
 
   return (
     <>
@@ -29,10 +100,13 @@ export function EditorToolbar({
         className="m-4! flex h-12 items-center gap-2.5 sm:m-6!"
       >
         <a
-          href="https://xyflow.com"
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="xyflow website"
+          href="/"
+          onClick={(event) => {
+            if (event.metaKey || event.ctrlKey || event.button !== 0) return;
+            event.preventDefault();
+            onNavigate('/');
+          }}
+          aria-label="Strudel Flow"
           className="rounded-lg transition-opacity hover:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
         >
           <span
@@ -41,6 +115,21 @@ export function EditorToolbar({
             dangerouslySetInnerHTML={{ __html: logo }}
           />
         </a>
+        {flowId !== null && (
+          <button
+            type="button"
+            onClick={handleCopyFlowLink}
+            title="Copy share link"
+            className="nodrag inline-flex h-8 items-center gap-1.5 rounded-md border border-border/70 bg-card/95 px-2.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
+          >
+            <span>No. {flowId.toLocaleString()}</span>
+            {copiedId ? (
+              <Check className="size-3 text-primary" />
+            ) : (
+              <Copy className="size-3" />
+            )}
+          </button>
+        )}
       </Panel>
 
       <Panel
@@ -95,27 +184,63 @@ export function EditorToolbar({
         </div>
       </Panel>
 
+      {notice && !error && (
+        <Panel
+          position="top-center"
+          style={{ transform: 'translateX(-50%)' }}
+          className="m-0! mt-36! flex items-center gap-2 rounded-md border border-primary/40 bg-card/95 px-3 py-2 font-mono text-xs text-foreground shadow-sm sm:mt-24!"
+          role="status"
+        >
+          <Check className="size-3.5 text-primary" />
+          <span>{notice}</span>
+        </Panel>
+      )}
+
       {error && (
         <Panel
           position="top-center"
           style={{ transform: 'translateX(-50%)' }}
-          className="m-0! mt-36! flex max-w-[min(420px,90vw)] sm:mt-24! items-start gap-3 rounded-md border border-destructive/40 bg-card p-3 text-xs"
+          className="m-0! mt-36! flex max-w-[min(420px,90vw)] items-start gap-3 rounded-md border border-destructive/40 bg-card p-3 text-xs sm:mt-24!"
           role="alert"
         >
-          <span>Couldn’t play this patch. {error}</span>
+          <span>{error}</span>
           <button
-            aria-label="Dismiss playback error"
+            aria-label="Dismiss error"
             onClick={() => setError(null)}
           >
             <X className="size-4" />
           </button>
         </Panel>
       )}
+
       <ZoomSlider position="bottom-left" />
+
       <Panel
         position="top-right"
-        className="m-4! flex gap-1 rounded-md border border-border/60 bg-card p-1 sm:m-6!"
+        className="m-4! flex items-center gap-1 rounded-md border border-border/60 bg-card p-1 sm:m-6!"
       >
+        <button
+          type="button"
+          onClick={handleKeep}
+          disabled={!hasNodes || keeping}
+          title="Keep flow and get a share link"
+          className="nodrag inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          {keeping ? (
+            <Loader2 className="size-3.5 animate-spin" />
+          ) : (
+            <Bookmark className="size-3.5" />
+          )}
+          <span>Keep</span>
+        </button>
+
+        <ControlButton
+          title="All kept flows"
+          onClick={() => onNavigate('/all')}
+        >
+          <LayoutGrid className="size-4" aria-hidden="true" />
+        </ControlButton>
+
         <ControlButton
           title="Add node"
           onClick={onAddNode}
@@ -123,7 +248,22 @@ export function EditorToolbar({
         >
           <Plus className="size-4" aria-hidden="true" />
         </ControlButton>
-        <PresetPopover />
+
+        <Popover>
+          <PopoverTrigger asChild>
+            <ControlButton title="Pattern code">
+              <Code2 className="size-4" />
+            </ControlButton>
+          </PopoverTrigger>
+          <PopoverContent
+            side="bottom"
+            align="end"
+            className="nowheel w-[min(420px,calc(100vw-24px))] rounded-lg p-4"
+          >
+            <PatternPanel />
+          </PopoverContent>
+        </Popover>
+
         <AppearancePopover />
         <AppInfoPopover />
       </Panel>

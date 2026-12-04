@@ -1,4 +1,3 @@
-import LZString from 'lz-string';
 import { nanoid } from 'nanoid';
 import type { Edge, Node } from '@xyflow/react';
 import { useAppStore } from '@/store/app-store';
@@ -7,11 +6,8 @@ import { createDefaultGrid } from '@/components/nodes/instruments/pad/pad';
 import { DEFAULTS as SCALE_DEFAULTS } from '@/components/nodes/effects/scale/scale';
 import { sortNodesParentsFirst } from './graph-utils';
 
-const {
-  compressToEncodedURIComponent,
-  decompressFromEncodedURIComponent,
-  decompressFromBase64,
-} = LZString;
+const DRAFT_KEY = 'strudel-flow:draft';
+const KEPT_IDS_KEY = 'strudel-flow:kept';
 
 export interface ProjectState {
   name?: string;
@@ -24,15 +20,18 @@ export interface ProjectState {
   bpc?: string;
 }
 
-export type CommunityPatch = {
-  id: string;
-  name: string;
-  author: string;
-  description: string;
-  state: ProjectState;
-};
+export interface KeptFlowItem {
+  id: number;
+  created_at: string;
+  summary: string;
+  thumb_url: string;
+}
 
-function validateState(value: unknown): ProjectState | null {
+export interface KeptFlowDetail extends KeptFlowItem {
+  state: ProjectState;
+}
+
+export function validateState(value: unknown): ProjectState | null {
   if (!value || typeof value !== 'object') return null;
   const state = value as ProjectState;
   if (
@@ -43,13 +42,6 @@ function validateState(value: unknown): ProjectState | null {
     Number(state.cpm) <= 0 ||
     (state.bpc !== undefined &&
       (!Number.isFinite(Number(state.bpc)) || Number(state.bpc) <= 0))
-  )
-    return null;
-  if (
-    ['name', 'author', 'description'].some((key) => {
-      const field = (value as Record<string, unknown>)[key];
-      return field !== undefined && typeof field !== 'string';
-    })
   )
     return null;
   const ids = new Set<string>();
@@ -79,64 +71,6 @@ function validateState(value: unknown): ProjectState | null {
   )
     return null;
   return { ...state, cpm: String(state.cpm), bpc: String(state.bpc ?? '4') };
-}
-
-export function stateFromJson(json: string): ProjectState | null {
-  try {
-    return validateState(JSON.parse(json));
-  } catch (error) {
-    console.error('Failed to parse state from JSON:', error);
-    return null;
-  }
-}
-
-export function getShareUrl(
-  state: ProjectState,
-  baseUrl = window.location.href,
-): string {
-  const url = new URL(baseUrl);
-  url.searchParams.delete('state');
-  url.hash = `patch=${compressToEncodedURIComponent(JSON.stringify(state))}`;
-  return url.toString();
-}
-
-export function loadFromUrl(href = window.location.href): ProjectState | null {
-  const url = new URL(href);
-  const legacy = url.searchParams.get('state');
-  if (legacy) {
-    try {
-      return stateFromJson(decompressFromBase64(legacy) || '');
-    } catch {
-      return null;
-    }
-  }
-  const param = new URLSearchParams(url.hash.slice(1)).get('patch');
-  if (!param) return null;
-  try {
-    const json =
-      decompressFromEncodedURIComponent(param) || decompressFromBase64(param);
-    return json ? validateState(JSON.parse(json)) : null;
-  } catch (error) {
-    console.error('Failed to decode state:', error);
-    return null;
-  }
-}
-
-export function downloadState(
-  state: ProjectState,
-  filename = 'strudel-flow-project.json',
-): void {
-  const blob = new Blob([JSON.stringify(state, null, 2)], {
-    type: 'application/json',
-  });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
 }
 
 type LegacyDrumRow = {
@@ -394,25 +328,155 @@ export function applyPatch(state: ProjectState): boolean {
   return true;
 }
 
-const patchFiles = import.meta.glob<string>('../../patches/*.json', {
-  eager: true,
-  query: '?raw',
-  import: 'default',
-});
+export function resetCanvas(): void {
+  useAppStore.setState({
+    graphRevision: useAppStore.getState().graphRevision + 1,
+    name: 'Untitled patch',
+    author: '',
+    description: '',
+    nodes: [],
+    edges: [],
+    isPlaying: false,
+    error: null,
+  });
+  clearDraft();
+}
 
-export const communityPatches: CommunityPatch[] = Object.entries(patchFiles)
-  .flatMap(([id, json]) => {
-    const state = stateFromJson(json);
-    if (!state) return [];
-    const { name, author, description = '' } = state;
-    if (
-      typeof name !== 'string' ||
-      !name.trim() ||
-      typeof author !== 'string' ||
-      !author.trim() ||
-      typeof description !== 'string'
-    )
-      return [];
-    return [{ id, name, author, description, state }];
-  })
-  .sort((a, b) => a.name.localeCompare(b.name));
+export function summarizePatch(state: ProjectState): string {
+  const tokens: string[] = [];
+  const seen = new Set<string>();
+  for (const node of state.nodes) {
+    const data = node.data as Record<string, unknown>;
+    const label =
+      node.type === 'synth-select-node' && typeof data.sound === 'string' && data.sound.trim()
+        ? data.sound.trim()
+        : typeof data.title === 'string' && data.title.trim()
+          ? data.title.trim()
+          : node.type ?? '';
+    if (label && !seen.has(label)) {
+      seen.add(label);
+      tokens.push(label);
+    }
+    if (tokens.length >= 6) break;
+  }
+  const list = tokens.join(', ');
+  return list ? `${list} · ${state.cpm} BPM` : `${state.cpm} BPM`;
+}
+
+export function loadDraft(): ProjectState | null {
+  try {
+    const raw = window.localStorage.getItem(DRAFT_KEY);
+    if (!raw) return null;
+    return validateState(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
+export function saveDraft(state: ProjectState): void {
+  try {
+    window.localStorage.setItem(DRAFT_KEY, JSON.stringify(state));
+  } catch {
+    // Ignore quota/storage errors
+  }
+}
+
+export function clearDraft(): void {
+  try {
+    window.localStorage.removeItem(DRAFT_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function getKeptIds(): number[] {
+  try {
+    const raw = window.localStorage.getItem(KEPT_IDS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((id): id is number => Number.isInteger(id) && id > 0);
+  } catch {
+    return [];
+  }
+}
+
+export function addKeptId(id: number): void {
+  try {
+    const existing = getKeptIds().filter((item) => item !== id);
+    window.localStorage.setItem(
+      KEPT_IDS_KEY,
+      JSON.stringify([id, ...existing].slice(0, 200)),
+    );
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export async function keepFlow(
+  state: ProjectState,
+  thumbnail: string,
+): Promise<KeptFlowItem> {
+  const res = await fetch('/api/flows', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      state,
+      summary: summarizePatch(state),
+      thumbnail,
+    }),
+  });
+  const payload = (await res.json().catch(() => ({}))) as {
+    error?: string;
+  } & Partial<KeptFlowItem>;
+  if (!res.ok || typeof payload.id !== 'number') {
+    throw new Error(payload.error || 'Could not save flow.');
+  }
+  addKeptId(payload.id);
+  return payload as KeptFlowItem;
+}
+
+export async function fetchFlows(options: {
+  before?: number | null;
+  ids?: number[];
+  limit?: number;
+} = {}): Promise<{
+  items: KeptFlowItem[];
+  total: number;
+  nextBefore: number | null;
+}> {
+  const params = new URLSearchParams();
+  if (options.limit) params.set('limit', String(options.limit));
+  if (options.ids) {
+    params.set('ids', options.ids.join(','));
+  } else if (options.before) {
+    params.set('before', String(options.before));
+  }
+  const query = params.toString();
+  const res = await fetch(`/api/flows${query ? `?${query}` : ''}`);
+  const payload = (await res.json().catch(() => ({}))) as {
+    error?: string;
+    items?: KeptFlowItem[];
+    total?: number;
+    nextBefore?: number | null;
+  };
+  if (!res.ok) {
+    throw new Error(payload.error || 'Could not load flows.');
+  }
+  return {
+    items: payload.items ?? [],
+    total: payload.total ?? 0,
+    nextBefore: payload.nextBefore ?? null,
+  };
+}
+
+export async function fetchFlow(id: number): Promise<KeptFlowDetail> {
+  const res = await fetch(`/api/flows/${id}`);
+  const payload = (await res.json().catch(() => ({}))) as {
+    error?: string;
+  } & Partial<KeptFlowDetail>;
+  if (!res.ok || !payload.state) {
+    throw new Error(payload.error || `Flow #${id} could not be found.`);
+  }
+  return payload as KeptFlowDetail;
+}
