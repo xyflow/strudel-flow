@@ -3,8 +3,8 @@ import { getViewportForBounds } from '@xyflow/react';
 import type { AppNode } from '@/components/nodes/types';
 import { getNodeDimensions } from './graph-utils';
 
-const THUMB_WIDTH = 800;
-const THUMB_HEIGHT = 500;
+const THUMB_WIDTH = 1200;
+const THUMB_HEIGHT = 630;
 
 const SVG_STYLE_PROPS = [
   'fill',
@@ -151,9 +151,8 @@ export async function captureFlowThumbnail(nodes: AppNode[]): Promise<string> {
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(flowCanvas, 0, 0, THUMB_WIDTH, THUMB_HEIGHT);
 
-    const webp = out.toDataURL('image/webp', 0.85);
-    if (webp.startsWith('data:image/webp')) return webp;
-    return out.toDataURL('image/jpeg', 0.86);
+    // JPEG at 1200x630 renders reliably across iMessage, WhatsApp, Slack, Discord, and X
+    return out.toDataURL('image/jpeg', 0.84);
   } catch {
     return '';
   } finally {

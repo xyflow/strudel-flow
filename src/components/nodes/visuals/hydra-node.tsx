@@ -4,7 +4,7 @@ import { highlightStrudelCode } from '@/lib/strudel/highlight';
 export type HydraData = {
   code?: string;
   opacity?: number;
-  state?: 'running' | 'paused' | 'stopped';
+  state?: 'running' | 'paused';
 };
 
 export const DEFAULT_HYDRA_CODE = `osc(10, 0.1, 0.8)

@@ -1,4 +1,4 @@
-import { type StrudelCall, serializeLiteral } from './calls';
+import { serializeLiteral } from './calls';
 import { scopeIdForGroup } from '@/components/nodes/effects/scope/scope';
 import {
   chordCycleCount,
@@ -28,8 +28,6 @@ export function getSchedulerNow(): number {
 }
 
 function isSoundSource(node: AppNode): boolean {
-  if (node.data.argumentBranch) return false;
-  if (node.type === 'synth-select-node') return !node.data.signal;
   if (node.type === 'samples-node') return Boolean(node.data.selected);
   return nodeDefinitions[node.type]?.category === 'Sounds';
 }
@@ -89,22 +87,15 @@ export function generateOutput(
       { cycles: number; pattern: string }[]
     >();
     const padSequences = new Map<string, string[]>();
-    const soundSources = ordered.filter(isSoundSource);
-    const allPaused =
-      soundSources.length > 0 &&
-      soundSources.every((node) => node.data.state === 'paused');
 
     for (const node of ordered) {
       if (NON_AUDIO_NODE_TYPES.has(node.type)) {
         outputs.set(node.id, '');
         continue;
       }
-      const incoming = internal.filter((edge) => edge.target === node.id);
-      const audioInputs = incoming.filter(
-        (edge) => !edge.targetHandle?.startsWith('argument:'),
-      );
-      const bindings = incoming.filter((edge) =>
-        edge.targetHandle?.startsWith('argument:'),
+      const audioInputs = internal.filter(
+        (edge) =>
+          edge.target === node.id && !edge.targetHandle?.startsWith('argument:'),
       );
       const inputs = audioInputs
         .map((edge) => outputs.get(edge.source))
@@ -124,9 +115,10 @@ export function generateOutput(
       }
 
       const source = isSoundSource(node);
-      const silent = source
-        ? !options.clipboard && !allPaused && node.data.state === 'paused'
-        : audioInputs.length > 0 && !inputs.length;
+      const silent =
+        !options.clipboard &&
+        ((source && node.data.state === 'paused') ||
+          (audioInputs.length > 0 && !inputs.length));
 
       if (node.type === 'chord-node') {
         const prevSeq =
@@ -189,29 +181,13 @@ export function generateOutput(
           continue;
         }
       }
-      const data =
-        bindings.length && Array.isArray(node.data.calls)
-          ? {
-              ...node.data,
-              calls: (node.data.calls as StrudelCall[]).map((call) => ({
-                ...call,
-                args: call.args.map((arg, index) => {
-                  const binding = bindings.find(
-                    (edge) => edge.targetHandle === `argument:${index}`,
-                  );
-                  return binding
-                    ? { expression: outputs.get(binding.source) || 'silence' }
-                    : arg;
-                }),
-              })),
-            }
-          : node.data;
+
       let nextOutput = '';
       if (!silent) {
         try {
           nextOutput =
             nodeDefinitions[node.type]?.generatePattern(
-              data,
+              node.data,
               input,
               scopeIdForGroup(componentNodeIds[0]),
             ) ?? input;
@@ -240,7 +216,7 @@ export function generateOutput(
       ]
         .filter(Boolean)
         .join('\n');
-      finalPatterns.push({ pattern, paused: allPaused, setup: nodeSetup });
+      finalPatterns.push({ pattern, paused: false, setup: nodeSetup });
     }
   }
 

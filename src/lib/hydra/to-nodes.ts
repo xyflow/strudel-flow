@@ -79,7 +79,7 @@ export function hydraCodeToNodes(
   options: {
     originX: number;
     originY: number;
-    state: 'running' | 'paused' | 'stopped';
+    state: 'running' | 'paused';
     nextId: () => string;
   },
 ): { nodes: AppNode[]; edges: Edge[]; width: number; height: number } | null {

@@ -8,7 +8,6 @@ import {
   type Edge,
 } from '@xyflow/react';
 import type { AppNode } from '@/components/nodes/types';
-import { findConnectedComponents } from '@/lib/graph-utils';
 
 export function createStarterNodes(): AppNode[] {
   return [
@@ -18,7 +17,6 @@ export function createStarterNodes(): AppNode[] {
       position: { x: 0, y: 0 },
       data: {
         title: 'Pad',
-        icon: 'Grid3x3',
         state: 'running',
       },
     },
@@ -48,7 +46,6 @@ type AppActions = {
   setError: (error: string | null) => void;
   onNodesChange: OnNodesChange<AppNode>;
   removeNode: (nodeId: string) => void;
-  setGroupState: (nodeId: string, state: 'running' | 'paused') => void;
   updateNodeData: (nodeId: string, updates: Record<string, unknown>) => void;
   onConnect: OnConnect;
   setTheme: (theme: string) => void;
@@ -94,22 +91,6 @@ export const useAppStore = create<AppStore>()((set, get) => ({
         (edge) => edge.source !== nodeId && edge.target !== nodeId,
       ),
     })),
-
-  setGroupState: (nodeId, playbackState) =>
-    set((state) => {
-      const group = new Set(
-        findConnectedComponents(state.nodes, state.edges).find((ids) =>
-          ids.includes(nodeId),
-        ) ?? [nodeId],
-      );
-      return {
-        nodes: state.nodes.map((node) =>
-          group.has(node.id)
-            ? { ...node, data: { ...node.data, state: playbackState } }
-            : node,
-        ),
-      };
-    }),
 
   onEdgesChange: (changes) =>
     set((state) => ({ edges: changes.applyTo(state.edges) })),

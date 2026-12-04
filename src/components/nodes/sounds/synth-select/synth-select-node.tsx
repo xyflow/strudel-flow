@@ -10,7 +10,6 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover';
 import { DRUM_CATEGORIES, SYNTH_CATEGORIES } from '@/data/sounds';
-import { signals } from '@/lib/strudel/calls';
 import { useAppStore } from '@/store/app-store';
 import { cn } from '@/lib/utils';
 
@@ -47,13 +46,7 @@ export function SynthSelectNode({
   onChange,
   isMuted,
 }: CustomControlsProps<VoiceData>) {
-  const sound = data.signal
-    ? data.signal === 'tri'
-      ? 'triangle'
-      : data.signal === 'saw'
-        ? 'sawtooth'
-        : data.signal
-    : data.sound || DEFAULT_SOUND;
+  const sound = data.sound || DEFAULT_SOUND;
 
   const [available, setAvailable] = useState<string[]>([]);
   const [open, setOpen] = useState(false);
@@ -85,18 +78,7 @@ export function SynthSelectNode({
   );
 
   const handleSoundChange = (value: string, autoPlay = false) => {
-    if (data.signal) {
-      onChange({
-        signal:
-          value === 'triangle'
-            ? 'tri'
-            : value === 'sawtooth'
-              ? 'saw'
-              : value,
-      });
-    } else {
-      onChange({ sound: value });
-    }
+    onChange({ sound: value });
     if (autoPlay && value.trim() && !isMuted) {
       useAppStore.getState().ensurePlaying();
     }
@@ -106,11 +88,6 @@ export function SynthSelectNode({
     const q = query.trim().toLowerCase();
     const filterOpts = (opts: string[]) =>
       q ? opts.filter((o) => o.toLowerCase().includes(q)) : opts;
-
-    if (data.signal) {
-      const opts = filterOpts(signals);
-      return opts.length ? [{ label: 'Signals', options: opts }] : [];
-    }
 
     const raw: { label: string; options: string[] }[] = [];
     if (tab === 'all' || tab === 'drums') {
@@ -145,7 +122,7 @@ export function SynthSelectNode({
         };
       })
       .filter((group) => group.options.length > 0);
-  }, [data.signal, extraSamples, gmSounds, query, tab]);
+  }, [extraSamples, gmSounds, query, tab]);
 
   const firstMatch = groups[0]?.options[0];
 
@@ -181,29 +158,27 @@ export function SynthSelectNode({
         })}
       </div>
 
-      {!data.signal && (
-        <div className="grid grid-cols-4 gap-1">
-          {drumPresets.map((drum) => {
-            const active = sound === drum.value;
-            return (
-              <button
-                key={drum.value}
-                type="button"
-                aria-pressed={active}
-                onClick={() => handleSoundChange(drum.value, true)}
-                className={cn(
-                  'h-8 rounded-md border text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring',
-                  active
-                    ? 'border-primary/40 bg-primary/12 text-primary'
-                    : 'border-border/60 bg-muted/40 text-muted-foreground hover:bg-muted/80 hover:text-foreground',
-                )}
-              >
-                {drum.label}
-              </button>
-            );
-          })}
-        </div>
-      )}
+      <div className="grid grid-cols-4 gap-1">
+        {drumPresets.map((drum) => {
+          const active = sound === drum.value;
+          return (
+            <button
+              key={drum.value}
+              type="button"
+              aria-pressed={active}
+              onClick={() => handleSoundChange(drum.value, true)}
+              className={cn(
+                'h-8 rounded-md border text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring',
+                active
+                  ? 'border-primary/40 bg-primary/12 text-primary'
+                  : 'border-border/60 bg-muted/40 text-muted-foreground hover:bg-muted/80 hover:text-foreground',
+              )}
+            >
+              {drum.label}
+            </button>
+          );
+        })}
+      </div>
 
       <div className="flex items-center overflow-hidden rounded-md border border-border/70 bg-muted/35 focus-within:border-primary/50 focus-within:ring-1 focus-within:ring-primary/25">
         <input
@@ -266,35 +241,33 @@ export function SynthSelectNode({
                 )}
               </div>
 
-              {!data.signal && (
-                <div className="mt-2 flex gap-1">
-                  {(
-                    [
-                      ['all', 'All'],
-                      ['drums', 'Drums'],
-                      ['synths', 'Synths'],
-                      ['fx', 'FX'],
-                      ...(loadedSamples.length > 0
-                        ? ([['samples', 'Samples']] as const)
-                        : []),
-                    ] as [SoundTab, string][]
-                  ).map(([id, label]) => (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() => setTab(id)}
-                      className={cn(
-                        'flex-1 rounded px-1.5 py-1 text-[10px] font-medium transition-colors',
-                        tab === id
-                          ? 'bg-primary text-primary-foreground'
-                          : 'bg-muted/50 text-muted-foreground hover:text-foreground',
-                      )}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              )}
+              <div className="mt-2 flex gap-1">
+                {(
+                  [
+                    ['all', 'All'],
+                    ['drums', 'Drums'],
+                    ['synths', 'Synths'],
+                    ['fx', 'FX'],
+                    ...(loadedSamples.length > 0
+                      ? ([['samples', 'Samples']] as const)
+                      : []),
+                  ] as [SoundTab, string][]
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setTab(id)}
+                    className={cn(
+                      'flex-1 rounded px-1.5 py-1 text-[10px] font-medium transition-colors',
+                      tab === id
+                        ? 'bg-primary text-primary-foreground'
+                        : 'bg-muted/50 text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="max-h-64 overflow-y-auto p-2">
@@ -342,7 +315,7 @@ export function SynthSelectNode({
         </Popover>
       </div>
 
-      {!data.signal && data.bank !== undefined && (
+      {data.bank !== undefined && (
         <div className="flex items-center overflow-hidden rounded-md border border-border/70 bg-muted/35 focus-within:border-primary/50">
           <span className="border-r border-border/60 bg-muted/70 px-2 py-1 text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
             Bank

@@ -1,6 +1,26 @@
 import { createElement, type ComponentType } from 'react';
 import type { XYPosition } from '@xyflow/react';
 import { nanoid } from 'nanoid';
+import {
+  Activity,
+  AudioWaveform,
+  Blend,
+  Box,
+  Clock,
+  Code,
+  Filter,
+  Grid3x3,
+  Library,
+  Music,
+  Music2,
+  Palette,
+  Shapes,
+  Sparkles,
+  Spline,
+  Volume2,
+  Waves,
+  Zap,
+} from 'lucide-react';
 import { useAppStore } from '@/store/app-store';
 import {
   callsFromValues,
@@ -43,6 +63,7 @@ import type {
   CustomControlsProps,
   NodeCategory,
   NodeDefinition,
+  NodeIcon,
   WorkflowNodeData,
   WorkflowNodeProps,
 } from './types';
@@ -61,7 +82,7 @@ function customNode<T extends Record<string, unknown>>(config: {
   id: string;
   title: string;
   category: NodeCategory;
-  icon: NodeDefinition['icon'];
+  icon: NodeIcon;
   order?: number;
   menuHidden?: boolean;
   defaults?: T;
@@ -88,29 +109,47 @@ function customNode<T extends Record<string, unknown>>(config: {
   };
 }
 
+function hydraNode(
+  id: string,
+  title: string,
+  icon: NodeIcon,
+  order: number,
+  op: string,
+  component: ComponentType<CustomControlsProps<HydraOpData>>,
+  extra: Partial<HydraOpData> = {},
+): NodeDefinition {
+  return customNode<HydraOpData>({
+    id,
+    title,
+    category: 'Visuals',
+    icon,
+    order,
+    defaults: { op, params: defaultParamsForOp(op), ...extra },
+    component,
+    generate: (_values, input) => input,
+  });
+}
+
 function callNode(
   id: string,
   values: SimpleNode,
   options: {
     title?: string;
-    icon?: NodeDefinition['icon'];
+    icon?: NodeIcon;
     category?: NodeCategory;
     menuHidden?: boolean;
     order?: number;
   } = {},
 ): NodeDefinition {
   const defaults = callsFromValues(values);
-  if (!defaults.length) throw new Error(`Node ${id} needs at least one value.`);
-  serializeCalls(defaults);
-  const firstCall = defaults[0].name;
-  const title = options.title ?? firstCall;
+  const title = options.title ?? defaults[0].name;
   const getCalls = (data: Record<string, unknown>) =>
     (data.calls ?? defaults) as StrudelCall[];
   return {
     id,
     title,
     category: options.category ?? 'Audio Effects',
-    icon: options.icon ?? 'Waves',
+    icon: options.icon ?? Waves,
     order: options.order,
     menuHidden: options.menuHidden,
     defaults: { calls: defaults },
@@ -129,7 +168,7 @@ const ALL_NODES: NodeDefinition[] = [
     id: 'pad-node',
     title: 'Pad',
     category: 'Sounds',
-    icon: 'Grid3x3',
+    icon: Grid3x3,
     order: 1,
     component: PadNode,
     generate: generatePad,
@@ -138,7 +177,7 @@ const ALL_NODES: NodeDefinition[] = [
     id: 'chord-node',
     title: 'Chords',
     category: 'Sounds',
-    icon: 'Music2',
+    icon: Music2,
     order: 2,
     component: ChordPadNode,
     generate: generateChordPattern,
@@ -147,7 +186,7 @@ const ALL_NODES: NodeDefinition[] = [
     id: 'synth-select-node',
     title: 'Sound',
     category: 'Sounds',
-    icon: 'AudioWaveform',
+    icon: AudioWaveform,
     order: 3,
     component: SynthSelectNode,
     generate: generateSound,
@@ -156,7 +195,7 @@ const ALL_NODES: NodeDefinition[] = [
     id: 'samples-node',
     title: 'Samples',
     category: 'Sounds',
-    icon: 'Library',
+    icon: Library,
     order: 4,
     component: SamplesControls,
     generate: ({ selected }, input) => {
@@ -165,104 +204,11 @@ const ALL_NODES: NodeDefinition[] = [
       return input ? `${input}.${call}` : call;
     },
   }),
-
-  // Audio Effects
-  customNode<ScopeData>({
-    id: 'scope-node',
-    title: 'Scope',
-    category: 'Audio Effects',
-    icon: 'Activity',
-    order: 0,
-    component: ScopeNode,
-    generate: generateScope,
-  }),
-  customNode<TimeData>({
-    id: 'time-node',
-    title: 'Time',
-    category: 'Audio Effects',
-    icon: 'Clock',
-    order: 1,
-    component: TimeNode,
-    generate: generateTime,
-  }),
-  customNode<ScaleData>({
-    id: 'scale-node',
-    title: 'Scale',
-    category: 'Audio Effects',
-    icon: 'Music',
-    order: 2,
-    component: ScaleNode,
-    generate: generateScale,
-  }),
-  callNode('adsr-node', { attack: 0.1, decay: 0.1, sustain: 0.7, release: 0.2 }, { title: 'ADSR', icon: 'Spline' }),
-  callNode('level-node', { gain: 1, pan: 0.5, postgain: 1 }, { title: 'Gain', icon: 'Volume2' }),
-  callNode('lpf-node', { lpf: 1000, lpq: 1 }, { title: 'LPF', icon: 'Filter' }),
-  callNode('phaser-node', { phaser: 1, phaserdepth: 0.5 }, { title: 'Phaser', icon: 'Waves' }),
-  callNode('room-node', { room: 0, rsize: 1, rfade: 0.5, rlp: 10000, rdim: 8000 }, { title: 'Room', icon: 'Box' }),
-  callNode('texture-node', { distort: 0, crush: 16, fm: 0 }, { title: 'Distort', icon: 'Zap' }),
-
-  // Visuals (Hydra)
-  customNode<HydraOpData>({
-    id: 'hydra-source-node',
-    title: 'Source',
-    category: 'Visuals',
-    icon: 'Sparkles',
-    order: 1,
-    defaults: { op: 'osc', params: defaultParamsForOp('osc'), buffer: 'o0' },
-    component: HydraSourceControls,
-    generate: (_values, input) => input,
-  }),
-  customNode<HydraOpData>({
-    id: 'hydra-color-node',
-    title: 'Color',
-    category: 'Visuals',
-    icon: 'Palette',
-    order: 2,
-    defaults: { op: 'color', params: defaultParamsForOp('color') },
-    component: HydraColorControls,
-    generate: (_values, input) => input,
-  }),
-  customNode<HydraOpData>({
-    id: 'hydra-geometry-node',
-    title: 'Geometry',
-    category: 'Visuals',
-    icon: 'Shapes',
-    order: 3,
-    defaults: { op: 'kaleid', params: defaultParamsForOp('kaleid') },
-    component: HydraGeometryControls,
-    generate: (_values, input) => input,
-  }),
-  customNode<HydraOpData>({
-    id: 'hydra-mod-node',
-    title: 'Blend / Mod',
-    category: 'Visuals',
-    icon: 'Blend',
-    order: 4,
-    defaults: {
-      op: 'modulate',
-      params: defaultParamsForOp('modulate'),
-      argumentSlots: [0],
-    },
-    component: HydraModControls,
-    generate: (_values, input) => input,
-  }),
-  customNode<HydraData>({
-    id: 'hydra-node',
-    title: 'Hydra',
-    category: 'Visuals',
-    icon: 'Code',
-    order: 5,
-    defaults: { code: DEFAULT_HYDRA_CODE, opacity: 0.45 },
-    component: HydraNodeControls,
-    generate: (_values, input) => input,
-  }),
-
-  // Strudel code node (available under Sounds) & hidden effect call node
   customNode<{ expression?: string }>({
     id: 'expression-node',
     title: 'Strudel',
     category: 'Sounds',
-    icon: 'Code',
+    icon: Code,
     order: 5,
     defaults: { expression: 'note("c4 e4 g4 b4").s("piano")' },
     component: CodeControls,
@@ -273,7 +219,58 @@ const ALL_NODES: NodeDefinition[] = [
       return `(${code})`;
     },
   }),
-  callNode('effect-call-node', { gain: 1 }, { category: 'Audio Effects', menuHidden: true }),
+
+  // Audio Effects
+  customNode<ScopeData>({
+    id: 'scope-node',
+    title: 'Scope',
+    category: 'Audio Effects',
+    icon: Activity,
+    order: 0,
+    component: ScopeNode,
+    generate: generateScope,
+  }),
+  customNode<TimeData>({
+    id: 'time-node',
+    title: 'Time',
+    category: 'Audio Effects',
+    icon: Clock,
+    order: 1,
+    component: TimeNode,
+    generate: generateTime,
+  }),
+  customNode<ScaleData>({
+    id: 'scale-node',
+    title: 'Scale',
+    category: 'Audio Effects',
+    icon: Music,
+    order: 2,
+    component: ScaleNode,
+    generate: generateScale,
+  }),
+  callNode('adsr-node', { attack: 0.1, decay: 0.1, sustain: 0.7, release: 0.2 }, { title: 'ADSR', icon: Spline }),
+  callNode('level-node', { gain: 1, pan: 0.5, postgain: 1 }, { title: 'Gain', icon: Volume2 }),
+  callNode('lpf-node', { lpf: 1000, lpq: 1 }, { title: 'LPF', icon: Filter }),
+  callNode('phaser-node', { phaser: 1, phaserdepth: 0.5 }, { title: 'Phaser', icon: Waves }),
+  callNode('room-node', { room: 0, rsize: 1, rfade: 0.5, rlp: 10000, rdim: 8000 }, { title: 'Room', icon: Box }),
+  callNode('texture-node', { distort: 0, crush: 16, fm: 0 }, { title: 'Distort', icon: Zap }),
+  callNode('effect-call-node', { gain: 1 }, { menuHidden: true }),
+
+  // Visuals (Hydra)
+  hydraNode('hydra-source-node', 'Source', Sparkles, 1, 'osc', HydraSourceControls, { buffer: 'o0' }),
+  hydraNode('hydra-color-node', 'Color', Palette, 2, 'color', HydraColorControls),
+  hydraNode('hydra-geometry-node', 'Geometry', Shapes, 3, 'kaleid', HydraGeometryControls),
+  hydraNode('hydra-mod-node', 'Blend / Mod', Blend, 4, 'modulate', HydraModControls, { argumentSlots: [0] }),
+  customNode<HydraData>({
+    id: 'hydra-node',
+    title: 'Hydra',
+    category: 'Visuals',
+    icon: Code,
+    order: 5,
+    defaults: { code: DEFAULT_HYDRA_CODE, opacity: 0.45 },
+    component: HydraNodeControls,
+    generate: (_values, input) => input,
+  }),
 ];
 
 export const nodeDefinitions: Record<string, NodeDefinition> = Object.fromEntries(
@@ -328,7 +325,7 @@ export function createNodeByType({
   if (!Object.prototype.hasOwnProperty.call(nodeDefinitions, type)) {
     throw new Error(`Unknown node type: ${type}`);
   }
-  const { title, icon, defaults } = nodeDefinitions[type];
+  const { title, defaults } = nodeDefinitions[type];
   return {
     id,
     type,
@@ -336,7 +333,6 @@ export function createNodeByType({
     data: data ?? {
       ...defaults,
       title,
-      icon,
       state: 'running',
     },
   };

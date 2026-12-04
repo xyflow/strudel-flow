@@ -16,7 +16,7 @@ import {
 } from '@/components/nodes/instruments/pad/chords';
 import { parseScaleString } from '@/components/nodes/effects/scale/scale';
 import { hydraCodeToNodes } from '../hydra/to-nodes';
-import { expressionValue, signals, type StrudelCall } from './calls';
+import { expressionValue, type StrudelCall } from './calls';
 import { formatChainCode } from './highlight';
 import {
   parseDegreeMiniToPads,
@@ -56,7 +56,6 @@ const HYDRA_ROOTS = new Set([
 ]);
 
 function looksLikeStrudelExpr(expr: Expression): boolean {
-  if (expr.type === 'Identifier') return signals.includes(expr.name);
   if (expr.type === 'CallExpression' || expr.type === 'TaggedTemplateExpression') {
     return true;
   }
@@ -468,7 +467,6 @@ export function codeToNodes(
     pads.forEach((padData, i) => {
       const data = {
         title: pads.length > 1 ? `Pad ${i + 1}` : 'Pad',
-        icon: 'Grid3x3' as const,
         ...padData,
         state,
       };
@@ -488,7 +486,6 @@ export function codeToNodes(
     if (fitsTimeNode) {
       return chainRight(left, 'time-node', {
         title: 'Time',
-        icon: 'Clock',
         direction: 'forward',
         rate: Math.round(rate * 8) / 8,
         lateOffset: 0,
@@ -506,10 +503,6 @@ export function codeToNodes(
   }
 
   function buildBase(expr: Expression): Built {
-    if (expr.type === 'Identifier' && signals.includes(expr.name)) {
-      return singleNode('synth-select-node', { title: 'Sound', signal: expr.name, state });
-    }
-
     if (
       expr.type === 'CallExpression' &&
       !expr.optional &&
@@ -530,7 +523,6 @@ export function codeToNodes(
             title: 'Sound',
             sound: str,
             soundCall: name,
-            rawSound: args[0].type === 'Literal' && code[args[0].start] === "'",
             state,
           });
         }
@@ -542,7 +534,6 @@ export function codeToNodes(
         if (symbols) {
           return singleNode('chord-node', {
             title: 'Chords',
-            icon: 'Music2',
             chords: symbols,
             voicing: false,
             state,
@@ -566,7 +557,6 @@ export function codeToNodes(
             sections.forEach((bars, i) => {
               const data = {
                 title: sections.length > 1 ? `Chords ${i + 1}` : 'Chords',
-                icon: 'Music2',
                 ...chordBarsToChordPadData(bars),
                 state,
               };
@@ -589,7 +579,6 @@ export function codeToNodes(
                   ? chainRate(
                       chainRight(buildPadChain(voice.pads), 'scale-node', {
                         title: 'Scale',
-                        icon: 'Music',
                         ...voice.scale,
                         state,
                       }),
@@ -700,8 +689,7 @@ export function codeToNodes(
         if (
           bankStr !== null &&
           lastSink &&
-          lastSink.type === 'synth-select-node' &&
-          !lastSink.data.signal
+          lastSink.type === 'synth-select-node'
         ) {
           lastSink.data.bank = bankStr;
           i++;
@@ -726,7 +714,6 @@ export function codeToNodes(
             sound: str,
             ...(bank ? { bank } : {}),
             soundCall: m.name,
-            rawSound: m.args[0].type === 'Literal' && code[m.args[0].start] === "'",
             state,
           });
           i++;
@@ -751,7 +738,6 @@ export function codeToNodes(
         if (parsed) {
           current = chainRight(current, 'scale-node', {
             title: 'Scale',
-            icon: 'Music',
             ...parsed,
             state,
           });
@@ -765,7 +751,6 @@ export function codeToNodes(
       if (scopeData) {
         current = chainRight(current, 'scope-node', {
           title: 'Scope',
-          icon: 'Activity',
           ...scopeData,
           state,
         });

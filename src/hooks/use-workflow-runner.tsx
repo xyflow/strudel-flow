@@ -7,6 +7,7 @@ import {
   evaluate,
   getAudioContext,
   hush,
+  initAudio,
   initStrudel,
   samples,
   type StrudelSession,
@@ -17,9 +18,14 @@ Pattern.prototype._scope = function ({ id = 1 } = {}) {
   return this.analyze(id);
 };
 Pattern.prototype._tscope = Pattern.prototype._scope;
+// Shorthand alias used in newer Strudel snippets
+if (!Pattern.prototype.pws && Pattern.prototype.pwsweep) {
+  Pattern.prototype.pws = Pattern.prototype.pwsweep;
+}
 
 const STRUDEL_CDN = 'https://strudel.b-cdn.net';
 const loadedSampleSources = new Set<string>();
+let audioInitPromise: Promise<void> | null = null;
 
 const ready: Promise<StrudelSession> = initStrudel().then(
   (session: StrudelSession) => {
@@ -93,6 +99,15 @@ async function evaluateAudio(
       if (ctx.state === 'suspended') {
         await ctx.resume();
       }
+      // Ensure AudioWorklet modules (pulse, noise, etc.) are loaded even when
+      // playback starts via Spacebar or before a document mousedown event.
+      if (!audioInitPromise) {
+        audioInitPromise = initAudio().catch((err: unknown) => {
+          audioInitPromise = null;
+          console.warn('Audio worklet init warning:', err);
+        });
+      }
+      await audioInitPromise;
     } catch {
       // Ignore AudioContext resume errors before user gesture
     }

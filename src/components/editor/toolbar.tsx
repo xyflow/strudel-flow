@@ -46,7 +46,6 @@ export function EditorToolbar({
   const setError = useAppStore((state) => state.setError);
 
   const [keeping, setKeeping] = useState(false);
-  const [clearOpen, setClearOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState(false);
 
@@ -60,7 +59,6 @@ export function EditorToolbar({
       error: null,
     });
     clearDraft();
-    setClearOpen(false);
     if (flowId !== null) {
       onNavigate('/');
     }
@@ -85,6 +83,26 @@ export function EditorToolbar({
       markFlowKept(kept.id);
       onNavigate(`/${kept.id}`);
       const shareUrl = `${window.location.origin}/${kept.id}`;
+      const isTouch =
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(pointer: coarse)').matches;
+      if (isTouch && typeof navigator.share === 'function') {
+        try {
+          await navigator.share({
+            title: kept.summary
+              ? `${kept.summary} — Strudel Flow`
+              : `Flow No. ${kept.id} — Strudel Flow`,
+            url: shareUrl,
+          });
+          showNotice(`Shared No. ${kept.id}`);
+          return;
+        } catch (shareErr) {
+          if (shareErr instanceof DOMException && shareErr.name === 'AbortError') {
+            showNotice(`Saved No. ${kept.id}`);
+            return;
+          }
+        }
+      }
       try {
         await navigator.clipboard.writeText(shareUrl);
         showNotice(`Shared No. ${kept.id} · Link copied`);
@@ -119,12 +137,13 @@ export function EditorToolbar({
       >
         <a
           href="/"
+          title="Start over"
           onClick={(event) => {
             if (event.metaKey || event.ctrlKey || event.button !== 0) return;
             event.preventDefault();
-            onNavigate('/');
+            handleClear();
           }}
-          aria-label="Strudel Flow"
+          aria-label="Strudel Flow — Start over"
           className="rounded-lg transition-opacity hover:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
         >
           <span
@@ -277,46 +296,14 @@ export function EditorToolbar({
             <Plus className="size-4" aria-hidden="true" />
           </ControlButton>
 
-          <Popover open={clearOpen} onOpenChange={setClearOpen}>
-            <PopoverTrigger asChild>
-              <ControlButton
-                title="Start over"
-                disabled={!hasNodes}
-                className="disabled:cursor-not-allowed disabled:opacity-35"
-              >
-                <RotateCcw className="size-4" aria-hidden="true" />
-              </ControlButton>
-            </PopoverTrigger>
-            <PopoverContent
-              side="bottom"
-              align="end"
-              sideOffset={12}
-              className="w-52 rounded-lg p-3 shadow-lg"
-            >
-              <p className="text-xs font-medium text-foreground">
-                Start over?
-              </p>
-              <p className="mt-1 text-[11px] text-muted-foreground">
-                Clears the canvas. You can undo with ⌘Z.
-              </p>
-              <div className="mt-3 flex justify-end gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setClearOpen(false)}
-                  className="h-7 rounded-md border border-border px-2.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={handleClear}
-                  className="h-7 rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
-                >
-                  Start over
-                </button>
-              </div>
-            </PopoverContent>
-          </Popover>
+          <ControlButton
+            title="Start over"
+            disabled={!hasNodes}
+            onClick={handleClear}
+            className="disabled:cursor-not-allowed disabled:opacity-35"
+          >
+            <RotateCcw className="size-4" aria-hidden="true" />
+          </ControlButton>
         </div>
       </Panel>
     </>

@@ -39,7 +39,6 @@ function WorkflowNode({
 }) {
   const [showCode, setShowCode] = useState(false);
   const removeNode = useAppStore((state) => state.removeNode);
-  const setGroupState = useAppStore((state) => state.setGroupState);
   const updateNodeData = useAppStore((state) => state.updateNodeData);
   const isPlaying = useAppStore((state) => state.isPlaying);
   const category = nodeDefinitions[type]?.category;
@@ -107,7 +106,9 @@ function WorkflowNode({
             <Button
               variant="ghost"
               aria-label={isPaused ? 'Unmute track' : 'Mute track'}
-              onClick={() => setGroupState(id, isPaused ? 'running' : 'paused')}
+              onClick={() =>
+                updateNodeData(id, { state: isPaused ? 'running' : 'paused' })
+              }
               className={cn(
                 'nodrag size-7 rounded-md p-1 text-muted-foreground',
                 isPaused &&
@@ -166,17 +167,15 @@ function WorkflowNode({
       {isPaused && (
         <div
           role="status"
-          className="mx-2 mb-4 flex items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-amber-800 dark:text-amber-200"
+          className="mx-2 mb-3 flex items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/15 px-2.5 py-1.5 text-amber-800 dark:text-amber-200"
         >
-          <VolumeX className="size-4 shrink-0" aria-hidden="true" />
-          <div className="flex-1">
-            <p className="text-xs font-semibold">Muted</p>
-            <p className="text-[10px] opacity-80">This group is silent</p>
-          </div>
+          <VolumeX className="size-3.5 shrink-0" aria-hidden="true" />
+          <span className="flex-1 text-xs font-medium">Muted</span>
           <button
-            aria-label={`Unmute ${data.title} group`}
-            onClick={() => setGroupState(id, 'running')}
-            className="nodrag rounded-md border border-amber-600/30 bg-background/70 px-2 py-1.5 text-xs font-semibold hover:bg-background"
+            type="button"
+            aria-label={`Unmute ${data.title}`}
+            onClick={() => updateNodeData(id, { state: 'running' })}
+            className="nodrag rounded border border-amber-600/30 bg-background/70 px-2 py-0.5 text-[11px] font-semibold hover:bg-background"
           >
             Unmute
           </button>

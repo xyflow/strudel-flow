@@ -18,7 +18,6 @@ import {
   createNodeByType,
   type AppNodeType,
 } from '@/components/nodes/nodes';
-import { iconMapping } from '@/data/icon-mapping';
 import { radialMenuItems } from '@/data/radial-menu';
 import { useAppStore } from '@/store/app-store';
 import { getMenuSize } from '@/components/ui/radial-menu/geometry';
@@ -140,7 +139,7 @@ export function NodeContextMenu({
           icon={<Icon strokeWidth={1.7} />}
         >
           {items.map((node) => {
-            const NodeIcon = iconMapping[node.icon];
+            const NodeIcon = node.icon;
             return (
               <RadialMenuSubItem
                 key={node.id}

@@ -8,6 +8,7 @@ export type CallValue =
   | null
   | CallValue[]
   | ExpressionValue;
+
 export const isExpressionValue = (value: CallValue): value is ExpressionValue =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -27,23 +28,14 @@ export function expressionValue(
     return { expression: code.slice(expression.start, expression.end) };
   }
 }
+
 export type StrudelCall = {
   name: string;
   args: CallValue[];
-  enabled?: boolean;
-  rawStrings?: number[];
   colonArgs?: boolean;
 };
+
 export type SimpleNode = Record<string, CallValue>;
-export const signals = [
-  'sine',
-  'cosine',
-  'tri',
-  'saw',
-  'square',
-  'rand',
-  'perlin',
-];
 
 function literal(expression: Expression): CallValue {
   if (expression.type === 'Literal') {
@@ -78,13 +70,11 @@ function literal(expression: Expression): CallValue {
   if (expression.type === 'ArrayExpression') {
     return expression.elements.map((item) => {
       if (!item || item.type === 'SpreadElement')
-        throw new Error('Array holes and spreads stay in Code.');
+        throw new Error('Unsupported array item');
       return literal(item);
     });
   }
-  throw new Error(
-    'Conversion supports literal numbers, strings, booleans and arrays. Expressions and functions stay in Code.',
-  );
+  throw new Error('Non-literal expression');
 }
 
 export function serializeLiteral(value: unknown): string {
@@ -104,21 +94,13 @@ export function serializeLiteral(value: unknown): string {
 export function serializeCalls(calls: StrudelCall[], input = '') {
   return [
     input,
-    ...calls
-      .filter((call) => call.enabled !== false)
-      .map(({ name, args, rawStrings, colonArgs }) => {
-        if (!/^[a-zA-Z_$][\w$]*(?:\.[a-zA-Z_$][\w$]*)*$/.test(name)) return '';
-        if (colonArgs) {
-          const joined = args.map((v) => String(v)).join(':');
-          return `${name}(${JSON.stringify(joined)})`;
-        }
-        const argumentsCode = args.map((value, index) =>
-          rawStrings?.includes(index)
-            ? serializeLiteral(value)
-            : serializeValue(value),
-        );
-        return `${name}(${argumentsCode.join(', ')})`;
-      }),
+    ...calls.map(({ name, args, colonArgs }) => {
+      if (!/^[a-zA-Z_$][\w$]*(?:\.[a-zA-Z_$][\w$]*)*$/.test(name)) return '';
+      if (colonArgs) {
+        return `${name}(${JSON.stringify(args.map(String).join(':'))})`;
+      }
+      return `${name}(${args.map(serializeValue).join(', ')})`;
+    }),
   ]
     .filter(Boolean)
     .join('.');

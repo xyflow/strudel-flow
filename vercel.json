@@ -1,5 +1,6 @@
 {
   "rewrites": [
+    { "source": "/:id(\\d+)", "destination": "/api/flow-page?id=:id" },
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ]
 }

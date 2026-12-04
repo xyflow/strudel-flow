@@ -10,6 +10,7 @@ declare module '@strudel/web' {
   export function initStrudel(options?: {
     prebake?: () => Promise<void> | void;
   }): Promise<StrudelSession>;
+  export function initAudio(): Promise<void>;
   export function getAudioContext(): AudioContext;
   export function evaluate(code: string): Promise<unknown>;
   export function hush(): void;
@@ -30,6 +31,8 @@ declare module '@strudel/web' {
     analyze(id: string | number): Pattern;
     _scope(options?: { id?: string | number }): Pattern;
     _tscope(options?: { id?: string | number }): Pattern;
+    pws?(value: unknown): Pattern;
+    pwsweep?(value: unknown): Pattern;
   }
 
   export const analysers: Record<string, AnalyserNode | undefined>;
