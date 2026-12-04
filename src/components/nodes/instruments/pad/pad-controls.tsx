@@ -52,7 +52,6 @@ const fieldLabel = 'text-[11px] font-medium text-muted-foreground';
 const MODE_LABELS: Record<PadMode, string> = {
   arp: 'Arp',
   chord: 'Chord',
-  alt: 'Alt',
 };
 
 export function PadSettingsAccordion({
@@ -106,7 +105,7 @@ export function PadSettingsAccordion({
                 aria-label="Pad mode"
                 className="flex h-10 gap-1 rounded-md border border-border bg-background/60 p-1"
               >
-                {(['arp', 'chord', 'alt'] as const).map((option) => (
+                {(['arp', 'chord'] as const).map((option) => (
                   <button
                     key={option}
                     type="button"

@@ -31,7 +31,6 @@ function applyModifier(pattern: string, modifier?: CellState): string {
 
 function formatGroup(notes: string[], mode: PadMode): string {
   if (notes.length === 1) return notes[0];
-  if (mode === 'alt') return `<${notes.join(' ')}>`;
   if (mode === 'chord') return `[${notes.join(',')}]`;
   return `[${notes.join(' ')}]`;
 }

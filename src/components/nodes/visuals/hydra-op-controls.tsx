@@ -4,17 +4,23 @@ import {
   defaultParamsForOp,
   HYDRA_OPS_BY_KIND,
   HYDRA_OPS_BY_NAME,
+  isHydraPatternParam,
   type HydraOpKind,
+  type HydraParamValue,
 } from '@/lib/hydra/catalog';
+import { cn } from '@/lib/utils';
 
 export type HydraOpData = {
   op?: string;
-  params?: Record<string, number>;
+  params?: Record<string, HydraParamValue>;
   buffer?: string;
   argumentSlots?: number[];
 };
 
-const BUFFERS = ['o0', 'o1', 'o2', 'o3'] as const;
+const SOURCE_BUFFERS = [
+  { value: 's0', label: 'Strudel (s0)' },
+  { value: 'o0', label: 'Feedback (o0)' },
+] as const;
 
 export function HydraOpControls({
   kind,
@@ -38,6 +44,16 @@ export function HydraOpControls({
     });
   };
 
+  const updateParam = (key: string, nextValue: HydraParamValue) => {
+    onChange({
+      params: {
+        ...defaultParamsForOp(activeName),
+        ...params,
+        [key]: nextValue,
+      },
+    });
+  };
+
   return (
     <div className="nodrag flex min-w-52 flex-col gap-3 px-3 pt-0.5 pb-3.5 font-mono text-xs">
       <select
@@ -54,22 +70,23 @@ export function HydraOpControls({
       </select>
 
       {spec.bufferArg && (
-        <div className="grid grid-cols-4 gap-1">
-          {BUFFERS.map((buf) => {
-            const selected = (values.buffer ?? 'o0') === buf;
+        <div className="grid grid-cols-2 gap-1">
+          {SOURCE_BUFFERS.map((buf) => {
+            const selected = (values.buffer ?? 's0') === buf.value;
             return (
               <button
-                key={buf}
+                key={buf.value}
                 type="button"
                 aria-pressed={selected}
-                onClick={() => onChange({ buffer: buf })}
-                className={`h-7 rounded border text-[11px] transition-colors ${
+                onClick={() => onChange({ buffer: buf.value })}
+                className={cn(
+                  'h-7 rounded border px-2 text-[11px] transition-colors',
                   selected
                     ? 'border-primary bg-primary text-primary-foreground'
-                    : 'border-border/70 bg-muted/40 text-muted-foreground hover:text-foreground'
-                }`}
+                    : 'border-border/70 bg-muted/40 text-muted-foreground hover:text-foreground',
+                )}
               >
-                {buf}
+                {buf.label}
               </button>
             );
           })}
@@ -77,32 +94,70 @@ export function HydraOpControls({
       )}
 
       {spec.params.length > 0 && (
-        <div className="flex flex-wrap justify-center gap-3">
+        <div className="flex flex-wrap items-start justify-center gap-3">
           {spec.params.map((param) => {
             const raw = params[param.key];
-            const value =
+            const isPattern = isHydraPatternParam(raw);
+            const numericValue =
               typeof raw === 'number' && Number.isFinite(raw)
                 ? raw
                 : param.default;
+
             return (
-              <ParameterKnob
+              <div
                 key={`${activeName}:${param.key}`}
-                label={param.label}
-                value={value}
-                min={Math.min(param.min, value)}
-                max={Math.max(param.max, value)}
-                step={param.step}
-                format={(next) => String(Number(next.toFixed(3)))}
-                onChange={(next) =>
-                  onChange({
-                    params: {
-                      ...defaultParamsForOp(activeName),
-                      ...params,
-                      [param.key]: next,
-                    },
-                  })
-                }
-              />
+                className="flex flex-col items-center gap-1"
+              >
+                {isPattern ? (
+                  <div className="flex w-36 flex-col gap-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[10px] text-muted-foreground">
+                        {param.label}
+                      </span>
+                      <button
+                        type="button"
+                        title="Switch to knob"
+                        onClick={() => updateParam(param.key, param.default)}
+                        className="rounded border border-primary/50 bg-primary/15 px-1.5 py-0.5 text-[9px] font-semibold text-primary"
+                      >
+                        H
+                      </button>
+                    </div>
+                    <input
+                      type="text"
+                      aria-label={`${param.label} H pattern`}
+                      value={raw.pattern}
+                      placeholder="<4 5 6>"
+                      onChange={(event) =>
+                        updateParam(param.key, { pattern: event.target.value })
+                      }
+                      className="nodrag nopan h-7 w-full rounded border border-primary/40 bg-background/70 px-2 font-mono text-[11px] text-foreground outline-none focus:border-primary"
+                    />
+                  </div>
+                ) : (
+                  <div className="relative flex flex-col items-center">
+                    <button
+                      type="button"
+                      title={`Use H() pattern for ${param.label}`}
+                      onClick={() =>
+                        updateParam(param.key, { pattern: String(numericValue) })
+                      }
+                      className="absolute -top-1 -right-1 z-10 rounded border border-border/60 bg-background/80 px-1 text-[9px] font-semibold text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary"
+                    >
+                      H
+                    </button>
+                    <ParameterKnob
+                      label={param.label}
+                      value={numericValue}
+                      min={Math.min(param.min, numericValue)}
+                      max={Math.max(param.max, numericValue)}
+                      step={param.step}
+                      format={(next) => String(Number(next.toFixed(3)))}
+                      onChange={(next) => updateParam(param.key, next)}
+                    />
+                  </div>
+                )}
+              </div>
             );
           })}
         </div>

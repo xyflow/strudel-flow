@@ -6,7 +6,7 @@ import {
 } from '@/components/ui/popover';
 
 export type CellState = { type: 'off' } | { type: 'modifier'; value: string };
-export type StepGroupMode = 'arp' | 'chord' | 'alt';
+export type StepGroupMode = 'arp' | 'chord';
 
 const DEFAULT_MODIFIER_GROUPS = {
   Replicate: [
@@ -34,7 +34,6 @@ const DEFAULT_MODIFIER_GROUPS = {
 const GROUP_MODE_LABELS: Record<StepGroupMode, string> = {
   arp: '[ ]',
   chord: '[,]',
-  alt: '< >',
 };
 
 interface ModifierDropdownProps {
@@ -80,8 +79,8 @@ export function ModifierDropdown({
               <div className="mb-1 px-2 text-xs font-medium text-muted-foreground">
                 Group
               </div>
-              <div className="grid grid-cols-3 gap-1">
-                {(['arp', 'chord', 'alt'] as const).map((option) => (
+              <div className="grid grid-cols-2 gap-1">
+                {(['arp', 'chord'] as const).map((option) => (
                   <button
                     key={option}
                     type="button"

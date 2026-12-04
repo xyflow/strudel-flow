@@ -3,6 +3,10 @@ import {
   parseScaleString,
   type ScaleData,
 } from '@/components/nodes/effects/scale/scale';
+import {
+  parseDegreeMiniToPads,
+  parsePitchedMiniToPadVoices,
+} from './mini-to-pad';
 import { hydraCodeToNodes } from '../hydra/to-nodes';
 import {
   isExpressionValue,
@@ -34,13 +38,40 @@ const V_GAP = 24;
 
 function isSoundCall(part: PatternPart): string | undefined {
   const c = part.call;
-  return c &&
+  if (!c || (part.arguments && Object.keys(part.arguments).length > 0)) {
+    return undefined;
+  }
+  if (
     ['s', 'sound'].includes(c.name) &&
     c.args.length === 1 &&
-    typeof c.args[0] === 'string' &&
-    (!part.arguments || Object.keys(part.arguments).length === 0)
-    ? c.args[0]
-    : undefined;
+    typeof c.args[0] === 'string'
+  ) {
+    return c.args[0];
+  }
+  if (c.name === 'piano' && c.args.length === 0) {
+    return 'piano';
+  }
+  return undefined;
+}
+
+function isDegreePadCall(part: PatternPart) {
+  const c = part.call;
+  return part.inputs.length === 0 &&
+    c?.name === 'n' &&
+    c.args.length === 1 &&
+    typeof c.args[0] === 'string'
+    ? parseDegreeMiniToPads(c.args[0])
+    : null;
+}
+
+function isNotePadCall(part: PatternPart) {
+  const c = part.call;
+  return part.inputs.length === 0 &&
+    c?.name === 'note' &&
+    c.args.length === 1 &&
+    typeof c.args[0] === 'string'
+    ? parsePitchedMiniToPadVoices(c.args[0])
+    : null;
 }
 
 function isChordCall(part: PatternPart) {
@@ -98,11 +129,17 @@ function isCodeFallback(part: PatternPart): boolean {
   if (part.expression !== undefined) return !signals.includes(part.expression);
   if (isSoundCall(part) !== undefined) return false;
   if (isChordCall(part) !== null) return false;
+  if (isDegreePadCall(part) !== null) return false;
+  if (isNotePadCall(part) !== null) return false;
   if (isScaleCall(part) !== null) return false;
   return !hasVisualControl(part);
 }
 
 function estimateSize(type: string, data: Record<string, unknown>) {
+  if (type === 'pad-node') {
+    const steps = typeof data.steps === 'number' ? data.steps : 8;
+    return { width: Math.max(240, steps * 48 + 36), height: 430 };
+  }
   if (type === 'chord-node') {
     const bars = Array.isArray(data.chordBars) ? data.chordBars.length : 4;
     return { width: 312, height: Math.max(296, Math.ceil((bars + 1) / 4) * 44 + 250) };
@@ -254,7 +291,119 @@ export function codeToNodes(
       return { nodes: builtNodes, edges: builtEdges, sinkIds: [prevId], width: x - H_GAP, height: maxH };
     }
 
-    // 2b. Scale call -> Scale node
+    // 2a. n("...") mini-notation -> Pad node(s)
+    const degreePads = isDegreePadCall(part);
+    if (degreePads) {
+      const builtNodes: AppNode[] = [];
+      const builtEdges: Edge[] = [];
+      let x = 0;
+      let maxH = 0;
+      let prevId = '';
+      degreePads.forEach((padData, i) => {
+        const id = nextId();
+        const data = {
+          title: degreePads.length > 1 ? `Pad ${i + 1}` : 'Pad',
+          icon: 'Grid3x3' as const,
+          ...padData,
+          state,
+        };
+        const size = estimateSize('pad-node', data);
+        builtNodes.push({ id, type: 'pad-node', position: { x, y: 0 }, data });
+        if (prevId) builtEdges.push(makeEdge(prevId, id));
+        prevId = id;
+        x += size.width + H_GAP;
+        maxH = Math.max(maxH, size.height);
+      });
+      return {
+        nodes: builtNodes,
+        edges: builtEdges,
+        sinkIds: [prevId],
+        width: x - H_GAP,
+        height: maxH,
+      };
+    }
+
+    // 2b. note("...") mini-notation -> Pad(s) + Scale node(s)
+    const noteVoices = isNotePadCall(part);
+    if (noteVoices) {
+      const builtNodes: AppNode[] = [];
+      const builtEdges: Edge[] = [];
+      const sinkIds: string[] = [];
+      let y = 0;
+      let maxW = 0;
+
+      for (const voice of noteVoices) {
+        if (voice.kind === 'pad') {
+          let x = 0;
+          let laneH = 0;
+          let prevId = '';
+          voice.pads.forEach((padData, i) => {
+            const id = nextId();
+            const data = {
+              title: voice.pads.length > 1 ? `Pad ${i + 1}` : 'Pad',
+              icon: 'Grid3x3' as const,
+              ...padData,
+              state,
+            };
+            const size = estimateSize('pad-node', data);
+            builtNodes.push({ id, type: 'pad-node', position: { x, y }, data });
+            if (prevId) builtEdges.push(makeEdge(prevId, id));
+            prevId = id;
+            x += size.width + H_GAP;
+            laneH = Math.max(laneH, size.height);
+          });
+
+          const scaleId = nextId();
+          const scaleData = {
+            title: 'Scale',
+            icon: 'Music' as const,
+            ...voice.scale,
+            state,
+          };
+          const scaleSize = estimateSize('scale-node', scaleData);
+          builtNodes.push({
+            id: scaleId,
+            type: 'scale-node',
+            position: {
+              x,
+              y: y + Math.round((laneH - scaleSize.height) / 2),
+            },
+            data: scaleData,
+          });
+          if (prevId) builtEdges.push(makeEdge(prevId, scaleId));
+          sinkIds.push(scaleId);
+          maxW = Math.max(maxW, x + scaleSize.width);
+          y += Math.max(laneH, scaleSize.height) + V_GAP;
+        } else {
+          const id = nextId();
+          const data = {
+            title: 'note',
+            calls: [{ name: 'note', args: [voice.pattern] }],
+            state,
+          };
+          const size = estimateSize('pattern-call-node', data);
+          builtNodes.push({
+            id,
+            type: 'pattern-call-node',
+            position: { x: 0, y },
+            data,
+          });
+          sinkIds.push(id);
+          maxW = Math.max(maxW, size.width);
+          y += size.height + V_GAP;
+        }
+      }
+
+      return {
+        nodes: builtNodes,
+        edges: builtEdges,
+        sinkIds,
+        width: maxW,
+        height: Math.max(0, y - V_GAP),
+      };
+    }
+
+    // 2c. Scale call -> Scale node
     const scaleData = isScaleCall(part);
     if (scaleData) {
       return attachUpstreams(

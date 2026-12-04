@@ -5,6 +5,10 @@ import {
   singleChordPattern,
   type ChordData,
 } from '@/components/nodes/instruments/chord/chord';
+import {
+  generatePattern as generatePadPattern,
+  type PadData,
+} from '@/components/nodes/instruments/pad/pad';
 import type { Edge } from '@xyflow/react';
 import { nodeDefinitions, type AppNode } from '@/components/nodes/nodes';
 import {
@@ -64,6 +68,7 @@ export function generateOutput(
       string,
       { cycles: number; pattern: string }[]
     >();
+    const padSequences = new Map<string, string[]>();
     const soundSources = ordered.filter(isSoundSource);
     const allPaused =
       soundSources.length > 0 &&
@@ -126,6 +131,35 @@ export function generateOutput(
         }
         if (audioInputs.length === 0) {
           chordSequences.set(node.id, ownEntry);
+          outputs.set(node.id, ownPattern);
+          continue;
+        }
+      }
+
+      if (node.type === 'pad-node') {
+        const prevSeq =
+          audioInputs.length === 1
+            ? padSequences.get(audioInputs[0].source)
+            : undefined;
+        const ownPattern = silent
+          ? ''
+          : generatePadPattern(node.data as PadData, '');
+        const ownEntry = ownPattern ? [ownPattern] : [];
+        if (prevSeq) {
+          const combined = [...prevSeq, ...ownEntry];
+          padSequences.set(node.id, combined);
+          outputs.set(
+            node.id,
+            combined.length === 0
+              ? ''
+              : combined.length === 1
+                ? combined[0]
+                : `cat(${combined.join(', ')})`,
+          );
+          continue;
+        }
+        if (audioInputs.length === 0) {
+          padSequences.set(node.id, ownEntry);
           outputs.set(node.id, ownPattern);
           continue;
         }

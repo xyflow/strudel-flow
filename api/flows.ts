@@ -1,5 +1,6 @@
 import process from 'node:process';
 import { Buffer } from 'node:buffer';
+import { randomUUID } from 'node:crypto';
 import {
   RegExpMatcher,
   englishDataset,
@@ -209,6 +210,8 @@ export async function POST(request: Request): Promise<Response> {
     }
   }
 
+  const editToken = randomUUID();
+
   // 1. Insert the flow row to obtain its sequential ID
   const insertRes = await fetch(`${config.url}/rest/v1/flows`, {
     method: 'POST',
@@ -218,6 +221,7 @@ export async function POST(request: Request): Promise<Response> {
     }),
     body: JSON.stringify({
       name: parsedName.value,
+      edit_token: editToken,
       state: body.state,
       summary,
       thumb_url: '',
@@ -276,6 +280,7 @@ export async function POST(request: Request): Promise<Response> {
       name: created.name,
       summary: created.summary,
       thumb_url: thumbUrl,
+      edit_token: editToken,
     },
     201,
   );

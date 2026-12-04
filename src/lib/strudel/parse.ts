@@ -163,10 +163,38 @@ export function parsePatternProgram(code: string): {
   let cps: number | undefined;
   let hasHydraInit = false;
   const hydraLines: string[] = [];
+  const stringVars = new Map<string, string>();
   const samples: { source?: string; sampleMap?: Record<string, string | string[]> }[] = [];
   const remaining: ProgramStatement[] = [];
 
   for (const stmt of program.body) {
+    if (stmt.type === 'VariableDeclaration') {
+      let allSimpleStrings = stmt.declarations.length > 0;
+      for (const decl of stmt.declarations) {
+        if (decl.id.type !== 'Identifier' || !decl.init) {
+          allSimpleStrings = false;
+          continue;
+        }
+        if (decl.init.type === 'Literal' && typeof decl.init.value === 'string') {
+          stringVars.set(decl.id.name, decl.init.value);
+        } else if (
+          decl.init.type === 'TemplateLiteral' &&
+          decl.init.expressions.length === 0 &&
+          decl.init.quasis.length === 1
+        ) {
+          stringVars.set(
+            decl.id.name,
+            decl.init.quasis[0].value.cooked ?? decl.init.quasis[0].value.raw,
+          );
+        } else {
+          allSimpleStrings = false;
+        }
+      }
+      if (allSimpleStrings) {
+        hydraLines.push(code.slice(stmt.start, stmt.end));
+        continue;
+      }
+    }
     if (isInitHydra(stmt)) {
       hasHydraInit = true;
       continue;
@@ -179,6 +207,13 @@ export function parsePatternProgram(code: string): {
       stmt.type === 'ExpressionStatement' && stmt.expression.type === 'CallExpression'
         ? stmt.expression
         : null;
+    if (call?.callee.type === 'Identifier' && call.callee.name === 'all') {
+      // Skip visual-only global scope wrappers like `all(x => x.fft(4).scope(...))`
+      const text = code.slice(stmt.start, stmt.end);
+      if (/\b(?:scope|fft|pianoroll|punchcard|spiral|spectrum)\b/.test(text)) {
+        continue;
+      }
+    }
     if (call?.callee.type === 'Identifier' && call.arguments.length === 1 && call.arguments[0].type !== 'SpreadElement') {
       const arg = call.arguments[0];
       if (['setcps', 'setcpm'].includes(call.callee.name)) {
@@ -203,12 +238,12 @@ export function parsePatternProgram(code: string): {
     remaining.push(stmt);
   }
 
-  const hydra =
-    hydraLines.length > 0
-      ? hydraLines.join('\n')
-      : hasHydraInit
-        ? 'osc(10, 0.1, 0.8).out()'
-        : undefined;
+  const hasHydraExpr = hydraLines.some((line) => !/^\s*(?:let|const|var)\s+/.test(line));
+  const hydra = hasHydraExpr
+    ? hydraLines.join('\n')
+    : hasHydraInit
+      ? 'osc(10, 0.1, 0.8).out()'
+      : undefined;
 
   const last = remaining.pop();
   if (!last) {
@@ -241,7 +276,11 @@ export function parsePatternProgram(code: string): {
       const rawStrings = args.flatMap((a, i) =>
         a.type === 'Literal' && typeof a.value === 'string' && code[a.start] === "'" ? [i] : [],
       );
-      const values = args.map((a) => expressionValue(a, code));
+      const values = args.map((a) =>
+        a.type === 'Identifier' && stringVars.has(a.name)
+          ? stringVars.get(a.name)!
+          : expressionValue(a, code),
+      );
 
       if (callee.type === 'Identifier') {
         return { call: { name: callee.name, args: values, rawStrings }, inputs: [] };

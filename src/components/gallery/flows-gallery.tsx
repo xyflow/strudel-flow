@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Plus } from 'lucide-react';
+import { ArrowLeft, Check, Pencil, Plus, X } from 'lucide-react';
 import logo from '@/assets/logo.svg?raw';
 import {
   fetchFlows,
+  getEditToken,
   getKeptIds,
   loadDraft,
+  renameFlow,
   resetCanvas,
   type KeptFlowItem,
 } from '@/lib/patch';
@@ -52,7 +54,30 @@ export function FlowsGallery({
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [draftName, setDraftName] = useState('');
+  const [renameError, setRenameError] = useState<string | null>(null);
+  const [savingRename, setSavingRename] = useState(false);
   const hasDraft = Boolean(loadDraft()?.nodes.length);
+
+  const handleSaveRename = async (id: number) => {
+    if (savingRename) return;
+    setSavingRename(true);
+    setRenameError(null);
+    try {
+      const saved = await renameFlow(id, draftName);
+      setItems((prev) =>
+        prev.map((item) => (item.id === id ? { ...item, name: saved } : item)),
+      );
+      setEditingId(null);
+    } catch (err) {
+      setRenameError(
+        err instanceof Error ? err.message : 'Could not rename flow.',
+      );
+    } finally {
+      setSavingRename(false);
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -228,7 +253,7 @@ export function FlowsGallery({
             <>
               <ul className="grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
                 {items.map((item) => (
-                  <li key={item.id}>
+                  <li key={item.id} className="group">
                     <a
                       href={`/${item.id}`}
                       onClick={(event) => {
@@ -243,13 +268,13 @@ export function FlowsGallery({
                         event.preventDefault();
                         onNavigate(`/${item.id}`);
                       }}
-                      className="group block focus-visible:outline-none"
+                      className="block focus-visible:outline-none"
                     >
                       <div className="aspect-[16/10] overflow-hidden rounded-lg border border-border/70 bg-card transition-colors group-hover:border-primary/60 group-focus-visible:ring-2 group-focus-visible:ring-ring">
                         {item.thumb_url ? (
                           <img
                             src={item.thumb_url}
-                            alt={`Flow No. ${item.id}`}
+                            alt={item.name || `Flow No. ${item.id}`}
                             loading="lazy"
                             className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
                           />
@@ -259,30 +284,112 @@ export function FlowsGallery({
                           </div>
                         )}
                       </div>
-                      <div className="mt-2 flex items-baseline justify-between gap-2">
-                        <span className="truncate text-xs font-medium text-foreground group-hover:text-primary">
-                          {item.name || (
-                            <span className="font-mono">
-                              No. {item.id.toLocaleString()}
-                            </span>
-                          )}
-                        </span>
-                        <time
-                          dateTime={item.created_at}
-                          className="shrink-0 font-mono text-[11px] text-muted-foreground"
-                        >
-                          {formatFlowTime(item.created_at)}
-                        </time>
-                      </div>
-                      <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
-                        {item.name && (
-                          <span className="mr-1.5 font-mono">
-                            No. {item.id.toLocaleString()} ·
-                          </span>
-                        )}
-                        {item.summary}
-                      </p>
                     </a>
+                    <div className="mt-2 flex items-center justify-between gap-2">
+                      {editingId === item.id ? (
+                        <form
+                          onSubmit={(event) => {
+                            event.preventDefault();
+                            void handleSaveRename(item.id);
+                          }}
+                          className="flex min-w-0 flex-1 items-center gap-1"
+                        >
+                          <input
+                            type="text"
+                            autoFocus
+                            maxLength={48}
+                            value={draftName}
+                            onChange={(event) => {
+                              setDraftName(event.target.value);
+                              if (renameError) setRenameError(null);
+                            }}
+                            placeholder={`No. ${item.id}`}
+                            aria-label={`Rename flow ${item.id}`}
+                            className="h-6 min-w-0 flex-1 rounded border border-primary/50 bg-background px-1.5 text-xs text-foreground outline-none"
+                          />
+                          <button
+                            type="submit"
+                            disabled={savingRename}
+                            aria-label="Save name"
+                            className="grid size-6 shrink-0 place-items-center rounded bg-primary text-primary-foreground"
+                          >
+                            <Check className="size-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingId(null);
+                              setRenameError(null);
+                            }}
+                            aria-label="Cancel rename"
+                            className="grid size-6 shrink-0 place-items-center rounded border border-border text-muted-foreground hover:text-foreground"
+                          >
+                            <X className="size-3" />
+                          </button>
+                        </form>
+                      ) : (
+                        <>
+                          <div className="flex min-w-0 items-center gap-1">
+                            <a
+                              href={`/${item.id}`}
+                              onClick={(event) => {
+                                if (
+                                  event.metaKey ||
+                                  event.ctrlKey ||
+                                  event.shiftKey ||
+                                  event.altKey ||
+                                  event.button !== 0
+                                )
+                                  return;
+                                event.preventDefault();
+                                onNavigate(`/${item.id}`);
+                              }}
+                              className="truncate text-xs font-medium text-foreground hover:text-primary"
+                            >
+                              {item.name || (
+                                <span className="font-mono">
+                                  No. {item.id.toLocaleString()}
+                                </span>
+                              )}
+                            </a>
+                            {getEditToken(item.id) && (
+                              <button
+                                type="button"
+                                aria-label={`Rename flow ${item.id}`}
+                                title="Rename"
+                                onClick={() => {
+                                  setEditingId(item.id);
+                                  setDraftName(item.name || '');
+                                  setRenameError(null);
+                                }}
+                                className="grid size-5 shrink-0 place-items-center rounded text-muted-foreground/60 transition-colors hover:bg-muted hover:text-foreground"
+                              >
+                                <Pencil className="size-2.5" />
+                              </button>
+                            )}
+                          </div>
+                          <time
+                            dateTime={item.created_at}
+                            className="shrink-0 font-mono text-[11px] text-muted-foreground"
+                          >
+                            {formatFlowTime(item.created_at)}
+                          </time>
+                        </>
+                      )}
+                    </div>
+                    {editingId === item.id && renameError && (
+                      <p role="alert" className="mt-1 text-[11px] text-destructive">
+                        {renameError}
+                      </p>
+                    )}
+                    <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                      {item.name && (
+                        <span className="mr-1.5 font-mono">
+                          No. {item.id.toLocaleString()} ·
+                        </span>
+                      )}
+                      {item.summary}
+                    </p>
                   </li>
                 ))}
               </ul>

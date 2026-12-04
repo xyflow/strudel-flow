@@ -30,6 +30,7 @@ type AppActions = {
   setBpc: (bpc: string) => void;
   setPattern: (pattern: string) => void;
   toggle: () => void;
+  ensurePlaying: () => void;
   setError: (error: string | null) => void;
   onNodesChange: OnNodesChange<AppNode>;
   removeNode: (nodeId: string) => void;
@@ -60,6 +61,8 @@ export const useAppStore = create<AppStore>()((set, get) => ({
   setPattern: (pattern) => set({ pattern }),
   toggle: () =>
     set((state) => ({ isPlaying: !state.isPlaying, error: null })),
+  ensurePlaying: () =>
+    set((state) => (state.isPlaying ? state : { isPlaying: true, error: null })),
   setError: (error) => set({ error, ...(error ? { isPlaying: false } : {}) }),
 
   onNodesChange: (changes) =>

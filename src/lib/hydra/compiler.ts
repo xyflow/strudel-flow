@@ -1,6 +1,10 @@
 import type { Edge } from '@xyflow/react';
 import type { AppNode } from '@/components/nodes/types';
-import { formatHydraCall, HYDRA_NODE_TYPES } from './catalog';
+import {
+  formatHydraCall,
+  HYDRA_NODE_TYPES,
+  type HydraParamValue,
+} from './catalog';
 import { orderPatternNodes } from '../graph-utils';
 
 export type CompiledHydraProgram = {
@@ -57,8 +61,8 @@ export function compileHydraGraph(
 
     if (node.type === 'hydra-source-node') {
       const op = String(node.data.op ?? 'osc');
-      const params = (node.data.params ?? {}) as Record<string, number>;
-      const buffer = String(node.data.buffer ?? 'o0');
+      const params = (node.data.params ?? {}) as Record<string, HydraParamValue>;
+      const buffer = String(node.data.buffer ?? 's0');
       exprs.set(node.id, formatHydraCall(op, params, { buffer }));
       continue;
     }
@@ -71,7 +75,7 @@ export function compileHydraGraph(
         node.data.op ??
           (node.type === 'hydra-color-node' ? 'color' : 'rotate'),
       );
-      const params = (node.data.params ?? {}) as Record<string, number>;
+      const params = (node.data.params ?? {}) as Record<string, HydraParamValue>;
       const call = formatHydraCall(op, params);
       exprs.set(node.id, primary ? `${primary}.${call}` : '');
       continue;
@@ -79,7 +83,7 @@ export function compileHydraGraph(
 
     if (node.type === 'hydra-mod-node') {
       const op = String(node.data.op ?? 'modulate');
-      const params = (node.data.params ?? {}) as Record<string, number>;
+      const params = (node.data.params ?? {}) as Record<string, HydraParamValue>;
       if (!primary) {
         exprs.set(node.id, '');
         continue;
@@ -127,6 +131,29 @@ export function compileHydraGraph(
         opacity = node.data.opacity;
       }
       statements.push(rawCode);
+    }
+  }
+
+  // Auto-output any Hydra sink chain that isn't already wired into an Output node
+  if (!hasActiveOutput) {
+    const explicitOutExists = hydraNodes.some(
+      (n) => n.type === 'hydra-out-node' || n.type === 'hydra-node',
+    );
+    if (!explicitOutExists) {
+      const sinks = ordered.filter(
+        (node) =>
+          node.type !== 'hydra-out-node' &&
+          node.type !== 'hydra-node' &&
+          node.data.state !== 'paused' &&
+          !internalEdges.some((edge) => edge.source === node.id),
+      );
+      const lastSink = sinks[sinks.length - 1];
+      const expr = lastSink ? exprs.get(lastSink.id) : '';
+      if (lastSink && expr) {
+        hasActiveOutput = true;
+        ownerNodeIds.push(lastSink.id);
+        statements.push(`${expr}.out()`);
+      }
     }
   }
 

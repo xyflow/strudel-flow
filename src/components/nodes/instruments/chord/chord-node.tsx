@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import type { CustomControlsProps } from '../../types';
 import { getSchedulerNow } from '@/lib/strudel/compiler';
+import { useAppStore } from '@/store/app-store';
 import {
   detectChordName,
   legacyToChordBars,
@@ -248,6 +249,9 @@ export function ChordNode({
           ),
     );
     commitBars(nextBars);
+    if (!hasPc && !isMuted) {
+      useAppStore.getState().ensurePlaying();
+    }
   };
 
   const addBar = () => {

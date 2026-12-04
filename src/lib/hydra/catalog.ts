@@ -401,7 +401,22 @@ export function hydraNodeTypeForKind(kind: HydraOpKind): string {
   return `hydra-${kind}-node`;
 }
 
-export function defaultParamsForOp(opName: string): Record<string, number> {
+export type HydraPatternParam = { pattern: string };
+export type HydraParamValue = number | HydraPatternParam;
+
+export function isHydraPatternParam(
+  value: unknown,
+): value is HydraPatternParam {
+  return (
+    Boolean(value) &&
+    typeof value === 'object' &&
+    typeof (value as HydraPatternParam).pattern === 'string'
+  );
+}
+
+export function defaultParamsForOp(
+  opName: string,
+): Record<string, HydraParamValue> {
   const spec = HYDRA_OPS_BY_NAME[opName];
   if (!spec) return {};
   return Object.fromEntries(spec.params.map((p) => [p.key, p.default]));
@@ -409,21 +424,26 @@ export function defaultParamsForOp(opName: string): Record<string, number> {
 
 export function formatHydraCall(
   opName: string,
-  params: Record<string, number>,
+  params: Record<string, HydraParamValue>,
   options: { buffer?: string; textureInput?: string } = {},
 ): string {
   const spec = HYDRA_OPS_BY_NAME[opName];
   if (!spec) return `${opName}()`;
   if (spec.bufferArg) {
-    return `${opName}(${options.buffer || 'o0'})`;
+    return `${opName}(${options.buffer || 's0'})`;
   }
-  const numericArgs = spec.params.map((p) => {
+  const formattedArgs = spec.params.map((p) => {
     const val = params[p.key];
-    return typeof val === 'number' && Number.isFinite(val) ? val : p.default;
+    if (isHydraPatternParam(val)) {
+      return `H(${JSON.stringify(val.pattern)})`;
+    }
+    return String(
+      typeof val === 'number' && Number.isFinite(val) ? val : p.default,
+    );
   });
   if (spec.takesTexture) {
     const tex = options.textureInput || 'osc(10, 0.1, 0.8)';
-    return `${opName}(${[tex, ...numericArgs.map(String)].join(', ')})`;
+    return `${opName}(${[tex, ...formattedArgs].join(', ')})`;
   }
-  return `${opName}(${numericArgs.join(', ')})`;
+  return `${opName}(${formattedArgs.join(', ')})`;
 }

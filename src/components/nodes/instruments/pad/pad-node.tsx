@@ -8,6 +8,7 @@ import {
   type PadMode,
 } from './pad';
 import { getSchedulerNow } from '@/lib/strudel/compiler';
+import { useAppStore } from '@/store/app-store';
 import { CellState, ModifierDropdown } from './modifiers';
 import { PadSettingsAccordion } from './pad-controls';
 
@@ -42,8 +43,12 @@ export function PadNode({
 
   const handleToggleNoteCell = (stepIdx: number, noteIdx: number) => {
     const nextGrid = grid.map((row) => [...row]);
-    nextGrid[stepIdx][noteIdx] = !nextGrid[stepIdx][noteIdx];
+    const turningOn = !nextGrid[stepIdx][noteIdx];
+    nextGrid[stepIdx][noteIdx] = turningOn;
     onChange({ grid: nextGrid });
+    if (turningOn && !isMuted) {
+      useAppStore.getState().ensurePlaying();
+    }
   };
 
   const handleColumnModifierSelect = (stepIdx: number, modifier: CellState) => {

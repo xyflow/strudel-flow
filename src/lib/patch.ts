@@ -7,6 +7,7 @@ import { DEFAULTS as SCALE_DEFAULTS } from '@/components/nodes/effects/scale/sca
 
 const DRAFT_KEY = 'strudel-flow:draft';
 const KEPT_IDS_KEY = 'strudel-flow:kept';
+const EDIT_TOKENS_KEY = 'strudel-flow:edit-tokens';
 
 export interface ProjectState {
   name?: string;
@@ -444,16 +445,36 @@ export function addKeptId(id: number): void {
   }
 }
 
+export function getEditToken(id: number): string | null {
+  try {
+    const raw = window.localStorage.getItem(EDIT_TOKENS_KEY);
+    if (!raw) return null;
+    const map = JSON.parse(raw) as Record<string, string>;
+    return typeof map[String(id)] === 'string' ? map[String(id)] : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveEditToken(id: number, token: string): void {
+  try {
+    const raw = window.localStorage.getItem(EDIT_TOKENS_KEY);
+    const map = raw ? (JSON.parse(raw) as Record<string, string>) : {};
+    map[String(id)] = token;
+    window.localStorage.setItem(EDIT_TOKENS_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export async function keepFlow(
   state: ProjectState,
   thumbnail: string,
-  name = '',
 ): Promise<KeptFlowItem> {
   const res = await fetch('/api/flows', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      name: name.trim(),
       state,
       summary: summarizePatch(state),
       thumbnail,
@@ -461,12 +482,36 @@ export async function keepFlow(
   });
   const payload = (await res.json().catch(() => ({}))) as {
     error?: string;
+    edit_token?: string;
   } & Partial<KeptFlowItem>;
   if (!res.ok || typeof payload.id !== 'number') {
     throw new Error(payload.error || 'Could not save flow.');
   }
   addKeptId(payload.id);
+  if (payload.edit_token) {
+    saveEditToken(payload.id, payload.edit_token);
+  }
   return payload as KeptFlowItem;
+}
+
+export async function renameFlow(id: number, name: string): Promise<string> {
+  const editToken = getEditToken(id);
+  if (!editToken) {
+    throw new Error('Only the creator can rename this flow.');
+  }
+  const res = await fetch(`/api/flows/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: name.trim(), editToken }),
+  });
+  const payload = (await res.json().catch(() => ({}))) as {
+    error?: string;
+    name?: string;
+  };
+  if (!res.ok) {
+    throw new Error(payload.error || 'Could not rename flow.');
+  }
+  return payload.name ?? '';
 }
 
 export async function fetchFlows(options: {

@@ -93,12 +93,18 @@ function customNode<T extends Record<string, unknown>>(config: {
 function callNode(
   id: string,
   values: SimpleNode,
-  options: { category?: NodeCategory; menuHidden?: boolean; order?: number } = {},
+  options: {
+    title?: string;
+    category?: NodeCategory;
+    menuHidden?: boolean;
+    order?: number;
+  } = {},
 ): NodeDefinition {
   const defaults = callsFromValues(values);
   if (!defaults.length) throw new Error(`Node ${id} needs at least one value.`);
   serializeCalls(defaults);
-  const title = defaults[0].name;
+  const firstCall = defaults[0].name;
+  const title = options.title ?? firstCall;
   const getCalls = (data: Record<string, unknown>) =>
     (data.calls ?? defaults) as StrudelCall[];
   return {
@@ -106,8 +112,8 @@ function callNode(
     title,
     category:
       options.category ??
-      (sourceCalls.has(title) ? 'Instruments' : 'Audio Effects'),
-    icon: sourceCalls.has(title) ? 'Music' : 'Waves',
+      (sourceCalls.has(firstCall) ? 'Instruments' : 'Audio Effects'),
+    icon: sourceCalls.has(firstCall) ? 'Music' : 'Waves',
     order: options.order,
     menuHidden: options.menuHidden,
     defaults: { calls: defaults },
@@ -190,12 +196,12 @@ const ALL_NODES: NodeDefinition[] = [
     component: ScaleNode,
     generate: generateScale,
   }),
-  callNode('adsr-node', { attack: 0.1, decay: 0.1, sustain: 0.7, release: 0.2 }),
-  callNode('level-node', { gain: 1, pan: 0.5, postgain: 1 }),
-  callNode('lpf-node', { lpf: 1000, lpq: 1 }),
-  callNode('phaser-node', { phaser: 1, phaserdepth: 0.5 }),
-  callNode('room-node', { room: 0, rsize: 1, rfade: 0.5, rlp: 10000, rdim: 8000 }),
-  callNode('texture-node', { distort: 0, crush: 16, fm: 0 }),
+  callNode('adsr-node', { attack: 0.1, decay: 0.1, sustain: 0.7, release: 0.2 }, { title: 'ADSR' }),
+  callNode('level-node', { gain: 1, pan: 0.5, postgain: 1 }, { title: 'Gain' }),
+  callNode('lpf-node', { lpf: 1000, lpq: 1 }, { title: 'LPF' }),
+  callNode('phaser-node', { phaser: 1, phaserdepth: 0.5 }, { title: 'Phaser' }),
+  callNode('room-node', { room: 0, rsize: 1, rfade: 0.5, rlp: 10000, rdim: 8000 }, { title: 'Room' }),
+  callNode('texture-node', { distort: 0, crush: 16, fm: 0 }, { title: 'Distort' }),
 
   // Visuals (Hydra)
   customNode<HydraOpData>({

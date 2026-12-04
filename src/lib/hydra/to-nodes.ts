@@ -6,6 +6,7 @@ import {
   defaultParamsForOp,
   HYDRA_OPS_BY_NAME,
   hydraNodeTypeForKind,
+  type HydraParamValue,
 } from './catalog';
 
 type BuiltHydraSubtree = {
@@ -43,6 +44,38 @@ function evalNumericArg(expr: Expression): number | null {
   return null;
 }
 
+function evalParamArg(
+  expr: Expression,
+  stringVars: Map<string, string>,
+): HydraParamValue | null {
+  const num = evalNumericArg(expr);
+  if (num !== null) return num;
+  if (
+    expr.type === 'CallExpression' &&
+    !expr.optional &&
+    expr.callee.type === 'Identifier' &&
+    expr.callee.name === 'H' &&
+    expr.arguments.length === 1 &&
+    expr.arguments[0].type !== 'SpreadElement'
+  ) {
+    const arg = expr.arguments[0];
+    if (arg.type === 'Literal' && typeof arg.value === 'string') {
+      return { pattern: arg.value };
+    }
+    if (
+      arg.type === 'TemplateLiteral' &&
+      arg.expressions.length === 0 &&
+      arg.quasis.length === 1
+    ) {
+      return { pattern: arg.quasis[0].value.cooked ?? arg.quasis[0].value.raw };
+    }
+    if (arg.type === 'Identifier' && stringVars.has(arg.name)) {
+      return { pattern: stringVars.get(arg.name)! };
+    }
+  }
+  return null;
+}
+
 function estimateHydraNodeSize(paramCount: number, isOut = false) {
   if (isOut) return { width: 240, height: 150 };
   const cols = Math.min(3, Math.max(1, paramCount));
@@ -74,6 +107,26 @@ export function hydraCodeToNodes(
     program = parse(code, { ecmaVersion: 'latest', sourceType: 'module' });
   } catch {
     return null;
+  }
+
+  const stringVars = new Map<string, string>();
+  for (const stmt of program.body) {
+    if (stmt.type !== 'VariableDeclaration') continue;
+    for (const decl of stmt.declarations) {
+      if (decl.id.type !== 'Identifier' || !decl.init) continue;
+      if (decl.init.type === 'Literal' && typeof decl.init.value === 'string') {
+        stringVars.set(decl.id.name, decl.init.value);
+      } else if (
+        decl.init.type === 'TemplateLiteral' &&
+        decl.init.expressions.length === 0 &&
+        decl.init.quasis.length === 1
+      ) {
+        stringVars.set(
+          decl.id.name,
+          decl.init.quasis[0].value.cooked ?? decl.init.quasis[0].value.raw,
+        );
+      }
+    }
   }
 
   function makeEdge(
@@ -109,7 +162,7 @@ export function hydraCodeToNodes(
         if (args.length === 1) {
           if (
             args[0].type !== 'Identifier' ||
-            !/^o[0-3]$/.test(args[0].name)
+            !/^[os][0-3]$/.test(args[0].name)
           ) {
             return null;
           }
@@ -118,7 +171,7 @@ export function hydraCodeToNodes(
       } else {
         if (args.length > spec.params.length) return null;
         for (let i = 0; i < args.length; i++) {
-          const val = evalNumericArg(args[i]);
+          const val = evalParamArg(args[i], stringVars);
           if (val === null) return null;
           params[spec.params[i].key] = val;
         }
@@ -216,7 +269,7 @@ export function hydraCodeToNodes(
       const numericArgCount = args.length - paramStartIndex;
       if (numericArgCount > spec.params.length) return null;
       for (let i = 0; i < numericArgCount; i++) {
-        const val = evalNumericArg(args[paramStartIndex + i]);
+        const val = evalParamArg(args[paramStartIndex + i], stringVars);
         if (val === null) return null;
         params[spec.params[i].key] = val;
       }
@@ -294,6 +347,7 @@ export function hydraCodeToNodes(
   let maxWidth = 0;
 
   for (const statement of program.body) {
+    if (statement.type === 'VariableDeclaration') continue;
     if (statement.type !== 'ExpressionStatement') return null;
     let expr: Expression = statement.expression;
     if (expr.type === 'AwaitExpression') expr = expr.argument;
