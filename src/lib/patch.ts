@@ -10,6 +10,7 @@ export interface ProjectState {
   edges: Edge[];
   theme: string;
   cpm: string;
+  notes?: string;
 }
 
 export interface KeptFlowItem {
@@ -65,11 +66,14 @@ export function validateState(value: unknown): ProjectState | null {
     edges: state.edges,
     theme: state.theme,
     cpm: String(state.cpm),
+    ...(typeof state.notes === 'string' && state.notes.trim()
+      ? { notes: state.notes }
+      : {}),
   };
 }
 
 export function capturePatch(): ProjectState {
-  const { nodes, edges, theme, cpm } = useAppStore.getState();
+  const { nodes, edges, theme, cpm, notes } = useAppStore.getState();
   return {
     nodes: nodes.map(({ id, type, position, data, style, width, height }) => ({
       id,
@@ -92,6 +96,7 @@ export function capturePatch(): ProjectState {
     ),
     theme,
     cpm,
+    ...(notes.trim() ? { notes } : {}),
   };
 }
 
@@ -109,6 +114,7 @@ export function applyPatch(state: ProjectState): boolean {
     edges: supportedEdges,
     theme: state.theme,
     cpm: state.cpm,
+    notes: typeof state.notes === 'string' ? state.notes : '',
     isPlaying: false,
     error: null,
   });
@@ -120,6 +126,7 @@ export function resetCanvas(): void {
     graphRevision: useAppStore.getState().graphRevision + 1,
     nodes: createStarterNodes(),
     edges: [],
+    notes: '',
     isPlaying: false,
     error: null,
   });
@@ -127,6 +134,17 @@ export function resetCanvas(): void {
 }
 
 export function summarizePatch(state: ProjectState): string {
+  if (typeof state.notes === 'string' && state.notes.trim()) {
+    const titleMatch = /(?:^|\n)\s*@title\s+(.+)/i.exec(state.notes);
+    const byMatch = /(?:^|\n)\s*@(?:by|author)\s+(.+)/i.exec(state.notes);
+    if (titleMatch?.[1]?.trim()) {
+      const title = titleMatch[1].trim();
+      const by = byMatch?.[1]?.trim();
+      return by
+        ? `${title} — ${by} · ${state.cpm} BPM`
+        : `${title} · ${state.cpm} BPM`;
+    }
+  }
   const tokens: string[] = [];
   const seen = new Set<string>();
   for (const node of state.nodes) {

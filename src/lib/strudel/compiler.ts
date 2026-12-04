@@ -34,11 +34,25 @@ function isSoundSource(node: AppNode): boolean {
   return nodeDefinitions[node.type]?.category === 'Sounds';
 }
 
+export function formatNotesComments(notes?: string): string[] {
+  if (!notes?.trim()) return [];
+  return notes
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => (line.startsWith('//') ? line : `// ${line}`));
+}
+
 export function generateOutput(
   nodes: AppNode[],
   edges: Edge[],
   cpm: string,
-  options: { clipboard?: boolean; fragment?: boolean; includeTempo?: boolean } = {},
+  options: {
+    clipboard?: boolean;
+    fragment?: boolean;
+    includeTempo?: boolean;
+    notes?: string;
+  } = {},
 ): string {
   const nodesById = new Map(nodes.map((node) => [node.id, node]));
   const components = findConnectedComponents(nodes, edges);
@@ -217,7 +231,7 @@ export function generateOutput(
       .map((node) => outputs.get(node.id))
       .filter(Boolean);
     if (patterns.length) {
-      let pattern =
+      const pattern =
         patterns.length === 1
           ? patterns[0]!
           : `stack(${patterns.join(', ')})`;
@@ -226,13 +240,15 @@ export function generateOutput(
       ]
         .filter(Boolean)
         .join('\n');
-      if (nodeSetup.trim() && !options.clipboard)
-        pattern = `(await (async () => {\n${nodeSetup}\nreturn ${pattern};\n})())`;
       finalPatterns.push({ pattern, paused: allPaused, setup: nodeSetup });
     }
   }
 
   if (finalPatterns.length === 0) return '';
+
+  const noteComments = options.fragment
+    ? []
+    : formatNotesComments(options.notes);
 
   if (options.clipboard) {
     if (options.fragment) {
@@ -245,6 +261,7 @@ export function generateOutput(
       return finalPatterns[0].pattern.slice('__flow_input__'.length);
     }
     const setup = [
+      ...noteComments,
       ...globalSamplesSetup,
       ...new Set(finalPatterns.map((item) => item.setup).filter(Boolean)),
     ];
@@ -252,9 +269,22 @@ export function generateOutput(
     const pattern =
       patterns.length === 1 ? patterns[0] : `stack(${patterns.join(', ')})`;
     if (options.includeTempo)
-      setup.unshift(`setcps(${(Number(cpm) || 120) / 240})`);
+      setup.splice(
+        noteComments.length,
+        0,
+        `setcps(${(Number(cpm) || 120) / 240})`,
+      );
     return [...setup, pattern].join('\n');
   }
+
+  const sharedSetup = [
+    ...new Set(
+      finalPatterns
+        .filter((item) => !item.paused)
+        .map((item) => item.setup.trim())
+        .filter(Boolean),
+    ),
+  ];
 
   const result = finalPatterns
     .map(({ pattern, paused }) => {
@@ -269,5 +299,11 @@ export function generateOutput(
     .join('\n');
 
   const bpm = Number(cpm) || 120;
-  return [`setcpm(${bpm}/4)`, ...globalSamplesSetup, result].join('\n');
+  return [
+    ...noteComments,
+    `setcpm(${bpm}/4)`,
+    ...globalSamplesSetup,
+    ...sharedSetup,
+    result,
+  ].join('\n');
 }

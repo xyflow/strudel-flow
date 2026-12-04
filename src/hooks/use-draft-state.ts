@@ -90,7 +90,8 @@ export function useDraftState(flowId: number | null) {
         state.nodes === previous.nodes &&
         state.edges === previous.edges &&
         state.theme === previous.theme &&
-        state.cpm === previous.cpm
+        state.cpm === previous.cpm &&
+        state.notes === previous.notes
       ) {
         return;
       }

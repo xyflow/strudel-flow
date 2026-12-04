@@ -23,6 +23,7 @@ import { AppInfoPopover } from './app-info-popover';
 import { PatternPanel } from './pattern-panel';
 import { PlayPauseButton } from './play-pause-button';
 import { ZoomSlider } from './zoom-slider';
+import { FlowNotes } from './flow-notes';
 import { useAppStore } from '@/store/app-store';
 import { capturePatch, clearDraft, keepFlow } from '@/lib/patch';
 import { captureFlowThumbnail } from '@/lib/capture-thumb';
@@ -53,6 +54,7 @@ export function EditorToolbar({
     useAppStore.setState({
       nodes: [],
       edges: [],
+      notes: '',
       isPlaying: false,
       loadingStatus: null,
       error: null,
@@ -202,6 +204,7 @@ export function EditorToolbar({
       )}
 
       <ZoomSlider position="bottom-left" />
+      <FlowNotes />
 
       <Panel
         position="top-right"

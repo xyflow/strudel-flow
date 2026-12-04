@@ -1,5 +1,6 @@
 import {
   parse,
+  type Comment,
   type Expression,
   type ModuleDeclaration,
   type Program,
@@ -258,24 +259,59 @@ function stackVertically(branches: Built[]): Built {
   return { nodes, edges, sinkIds, width: maxW, height: Math.max(0, y - V_GAP) };
 }
 
+const DOC_TAG_RE = /@(?:title|by|author|license|url|credit|from|source)\b/i;
+const COMMENTED_CODE_RE = /^(?:\$:|setcp[ms]\s*\(|\.[a-zA-Z_$]|(?:const|let|var)\s+)/;
+
+function extractFlowNotes(
+  comments: Comment[],
+  firstStmtStart: number,
+): string | undefined {
+  const lines: string[] = [];
+  for (const comment of comments) {
+    const isHeader = comment.end <= firstStmtStart;
+    const parts =
+      comment.type === 'Block'
+        ? comment.value
+            .split(/\r?\n/)
+            .map((line) => line.replace(/^\s*\*\s?/, '').trim())
+        : [comment.value.trim()];
+
+    for (const part of parts) {
+      if (!part) continue;
+      const hasDocTag = DOC_TAG_RE.test(part);
+      if (!isHeader && !hasDocTag) continue;
+      if (!hasDocTag && COMMENTED_CODE_RE.test(part)) continue;
+      lines.push(part);
+    }
+  }
+  const text = lines.join('\n').trim();
+  return text || undefined;
+}
+
 export function codeToNodes(
   code: string,
   origin: { x: number; y: number },
   beatsPerCycle = 4,
 ): {
   cpm?: string;
+  notes?: string;
   nodes: AppNode[];
   edges: Edge[];
 } {
   let program: Program;
+  const comments: Comment[] = [];
   try {
     program = parse(code, {
       ecmaVersion: 'latest',
       sourceType: 'module',
+      onComment: comments,
     });
   } catch {
     throw new Error(NOT_STRUDEL_ERROR);
   }
+  const firstStmtStart =
+    program.body.length > 0 ? program.body[0].start : code.length;
+  const notes = extractFlowNotes(comments, firstStmtStart);
 
   let cps: number | undefined;
   let hasHydraInit = false;
@@ -310,7 +346,9 @@ export function codeToNodes(
         }
       }
       if (allStrings) {
-        hydraLines.push(code.slice(stmt.start, stmt.end));
+        const rawDecl = code.slice(stmt.start, stmt.end);
+        hydraLines.push(rawDecl);
+        setupStmts.push(rawDecl);
         continue;
       }
     }
@@ -854,6 +892,7 @@ export function codeToNodes(
     ...(cps === undefined
       ? {}
       : { cpm: String(Number((cps * 60 * beatsPerCycle).toFixed(8))) }),
+    ...(notes ? { notes } : {}),
     nodes: createdNodes,
     edges: createdEdges,
   };

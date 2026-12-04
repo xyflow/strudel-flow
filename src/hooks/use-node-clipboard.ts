@@ -74,7 +74,12 @@ export function useNodeClipboard() {
             selection.nodes,
             selection.edges,
             state.cpm,
-            { clipboard: true, fragment, includeTempo: !fragment },
+            {
+              clipboard: true,
+              fragment,
+              includeTempo: !fragment,
+              notes: fragment ? undefined : state.notes,
+            },
           );
           if (!fragment) {
             const selectedIds = new Set(selection.nodes.map((node) => node.id));
@@ -192,6 +197,7 @@ export function useNodeClipboard() {
           ],
           edges: [...existingEdges, ...edges],
           ...(graph.cpm ? { cpm: graph.cpm } : {}),
+          ...(!fragment && graph.notes ? { notes: graph.notes } : {}),
         });
         setError('');
       } catch (error) {

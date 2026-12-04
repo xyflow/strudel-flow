@@ -222,6 +222,7 @@ export function useWorkflowRunner() {
   const nodes = useAppStore((state) => state.nodes);
   const edges = useAppStore((state) => state.edges);
   const cpm = useAppStore((state) => state.cpm);
+  const notes = useAppStore((state) => state.notes);
   const setPattern = useAppStore((state) => state.setPattern);
   const isPlaying = useAppStore((state) => state.isPlaying);
   const setLoadingStatus = useAppStore((state) => state.setLoadingStatus);
@@ -249,12 +250,12 @@ export function useWorkflowRunner() {
 
   const compiled = useMemo(() => {
     try {
-      return generateOutput(nodes, edges, cpm);
+      return generateOutput(nodes, edges, cpm, { notes });
     } catch (error) {
       console.warn('Pattern compile skipped:', error);
       return '';
     }
-  }, [nodes, edges, cpm]);
+  }, [nodes, edges, cpm, notes]);
 
   useEffect(() => {
     const instance = createPlaybackEngine({

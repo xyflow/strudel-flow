@@ -14,6 +14,7 @@ export function ScopeNode({
   values: data,
   onChange,
   isPlaying: playing,
+  isMuted,
   id,
 }: CustomControlsProps<ScopeData>) {
   const scopeId = useAppStore((state) =>
@@ -40,18 +41,19 @@ export function ScopeNode({
         element.height = height;
       }
       ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-      drawTimeScope(playing ? analysers[scopeId] : undefined, {
+      const active = playing && !isMuted;
+      drawTimeScope(active ? analysers[scopeId] : undefined, {
         id: scopeId,
         ctx,
         scale: Number.isFinite(scale) ? scale : DEFAULT_SCOPE_SCALE,
         pos: 0.5,
         color: getComputedStyle(ctx.canvas).color,
       });
-      if (playing) frame = requestAnimationFrame(draw);
+      if (active) frame = requestAnimationFrame(draw);
     };
     draw();
     return () => cancelAnimationFrame(frame);
-  }, [scopeId, scale, playing]);
+  }, [scopeId, scale, playing, isMuted]);
 
   return (
     <div className="w-72 max-w-[calc(100vw-32px)] space-y-3 px-4 pb-4">
