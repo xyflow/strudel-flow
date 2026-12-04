@@ -9,6 +9,7 @@ import {
   Loader2,
   Plus,
   Share2,
+  Trash2,
   X,
 } from 'lucide-react';
 import {
@@ -23,7 +24,7 @@ import { PatternPanel } from './pattern-panel';
 import { PlayPauseButton } from './play-pause-button';
 import { ZoomSlider } from './zoom-slider';
 import { useAppStore } from '@/store/app-store';
-import { capturePatch, keepFlow } from '@/lib/patch';
+import { capturePatch, clearDraft, keepFlow } from '@/lib/patch';
 import { captureFlowThumbnail } from '@/lib/capture-thumb';
 import { markFlowKept } from '@/hooks/use-draft-state';
 
@@ -45,8 +46,23 @@ export function EditorToolbar({
   const setError = useAppStore((state) => state.setError);
 
   const [keeping, setKeeping] = useState(false);
+  const [clearOpen, setClearOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState(false);
+
+  const handleClear = () => {
+    useAppStore.setState({
+      nodes: [],
+      edges: [],
+      isPlaying: false,
+      error: null,
+    });
+    clearDraft();
+    setClearOpen(false);
+    if (flowId !== null) {
+      onNavigate('/');
+    }
+  };
 
   const showNotice = (message: string) => {
     setNotice(message);
@@ -248,6 +264,47 @@ export function EditorToolbar({
         >
           <Plus className="size-4" aria-hidden="true" />
         </ControlButton>
+
+        <Popover open={clearOpen} onOpenChange={setClearOpen}>
+          <PopoverTrigger asChild>
+            <ControlButton
+              title="Clear canvas"
+              disabled={!hasNodes}
+              className="disabled:cursor-not-allowed disabled:opacity-35"
+            >
+              <Trash2 className="size-4" aria-hidden="true" />
+            </ControlButton>
+          </PopoverTrigger>
+          <PopoverContent
+            side="bottom"
+            align="end"
+            sideOffset={12}
+            className="w-52 rounded-lg p-3 shadow-lg"
+          >
+            <p className="text-xs font-medium text-foreground">
+              Clear the canvas?
+            </p>
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              Removes all nodes and cables. You can undo with ⌘Z.
+            </p>
+            <div className="mt-3 flex justify-end gap-1.5">
+              <button
+                type="button"
+                onClick={() => setClearOpen(false)}
+                className="h-7 rounded-md border border-border px-2.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleClear}
+                className="h-7 rounded-md bg-destructive px-2.5 text-xs font-medium text-destructive-foreground transition-opacity hover:opacity-90"
+              >
+                Clear
+              </button>
+            </div>
+          </PopoverContent>
+        </Popover>
 
         <Popover>
           <PopoverTrigger asChild>

@@ -67,6 +67,39 @@ export async function GET(request: Request): Promise<Response> {
   }
 
   const { searchParams } = new URL(request.url);
+  const idParam = searchParams.get('id');
+
+  // Single flow fetch: GET /api/flows?id=4
+  if (idParam !== null) {
+    const id = Number(idParam);
+    if (!Number.isInteger(id) || id <= 0) {
+      return jsonResponse({ error: 'Invalid flow id.' }, 400);
+    }
+    const singleQuery = new URLSearchParams({
+      select: 'id,created_at,state,summary,thumb_url',
+      id: `eq.${id}`,
+      limit: '1',
+    });
+    const singleRes = await fetch(
+      `${config.url}/rest/v1/flows?${singleQuery.toString()}`,
+      { headers: supabaseHeaders(config.key) },
+    );
+    if (!singleRes.ok) {
+      return jsonResponse({ error: 'Failed to load flow.' }, 502);
+    }
+    const singleRows = (await singleRes.json()) as {
+      id: number;
+      created_at: string;
+      state: unknown;
+      summary: string;
+      thumb_url: string;
+    }[];
+    if (!singleRows[0]) {
+      return jsonResponse({ error: `Flow #${id} could not be found.` }, 404);
+    }
+    return jsonResponse(singleRows[0], 200, 'public, max-age=60');
+  }
+
   const rawLimit = Number(searchParams.get('limit') ?? DEFAULT_LIMIT);
   const limit = Number.isFinite(rawLimit)
     ? Math.max(1, Math.min(MAX_LIMIT, Math.floor(rawLimit)))

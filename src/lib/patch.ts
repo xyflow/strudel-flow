@@ -501,7 +501,7 @@ export async function fetchFlows(options: {
 }
 
 export async function fetchFlow(id: number): Promise<KeptFlowDetail> {
-  const res = await fetch(`/api/flows/${id}`);
+  const res = await fetch(`/api/flows?id=${id}`);
   const payload = (await res.json().catch(() => ({}))) as {
     error?: string;
   } & Partial<KeptFlowDetail>;
