@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useReactFlow } from '@xyflow/react';
 import {
   applyPatch,
@@ -19,6 +19,15 @@ export function markFlowKept(id: number) {
 
 export function useDraftState(flowId: number | null) {
   const { fitView } = useReactFlow();
+  const [loadedFlowId, setLoadedFlowId] = useState<number | null>(() =>
+    flowId !== null && flowId === recentlyKeptId ? flowId : null,
+  );
+  const loadingRemoteRef = useRef(
+    flowId !== null && flowId !== recentlyKeptId,
+  );
+
+  const isLoadingFlow =
+    flowId !== null && flowId !== loadedFlowId && flowId !== recentlyKeptId;
 
   // Load either the requested kept flow (/42) or the local in-progress draft (/)
   useEffect(() => {
@@ -27,25 +36,41 @@ export function useDraftState(flowId: number | null) {
     if (flowId !== null) {
       if (recentlyKeptId === flowId) {
         recentlyKeptId = null;
+        loadingRemoteRef.current = false;
+        setLoadedFlowId(flowId);
         return;
       }
-      useAppStore.getState().setError(null);
+      loadingRemoteRef.current = true;
+      useAppStore.setState({
+        nodes: [],
+        edges: [],
+        notes: '',
+        isPlaying: false,
+        loadingStatus: null,
+        error: null,
+      });
       fetchFlow(flowId)
         .then((flow) => {
           if (cancelled) return;
           const valid = validateState(flow.state);
           if (!valid || !applyPatch(valid)) {
+            loadingRemoteRef.current = false;
+            setLoadedFlowId(flowId);
             useAppStore
               .getState()
               .setError(`Flow #${flowId} uses an unsupported module.`);
             return;
           }
+          loadingRemoteRef.current = false;
+          setLoadedFlowId(flowId);
           requestAnimationFrame(() => {
             void fitView(fitViewOptions);
           });
         })
         .catch((err: unknown) => {
           if (cancelled) return;
+          loadingRemoteRef.current = false;
+          setLoadedFlowId(flowId);
           useAppStore
             .getState()
             .setError(
@@ -59,6 +84,8 @@ export function useDraftState(flowId: number | null) {
       };
     }
 
+    loadingRemoteRef.current = false;
+    setLoadedFlowId(null);
     const draft = loadDraft();
     if (draft && draft.nodes.length > 0 && applyPatch(draft)) {
       requestAnimationFrame(() => {
@@ -78,6 +105,7 @@ export function useDraftState(flowId: number | null) {
     const save = () => {
       clearTimeout(timer);
       timer = undefined;
+      if (loadingRemoteRef.current) return;
       const patch = capturePatch();
       const serialized = JSON.stringify(patch);
       if (serialized === lastSerialized) return;
@@ -86,6 +114,7 @@ export function useDraftState(flowId: number | null) {
     };
 
     const unsubscribe = useAppStore.subscribe((state, previous) => {
+      if (loadingRemoteRef.current) return;
       if (
         state.nodes === previous.nodes &&
         state.edges === previous.edges &&
@@ -115,4 +144,6 @@ export function useDraftState(flowId: number | null) {
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, []);
+
+  return { isLoadingFlow };
 }

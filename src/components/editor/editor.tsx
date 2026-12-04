@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { ReactFlow } from '@xyflow/react';
+import { Loader2 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 
 import { NodeContextMenu } from './node-context-menu';
@@ -22,7 +23,7 @@ export default function Editor({
   flowId?: number | null;
   onNavigate: (path: string) => void;
 }) {
-  useDraftState(flowId);
+  const { isLoadingFlow } = useDraftState(flowId);
   useWorkflowRunner();
   useKeyboardShortcuts();
   const clipboard = useNodeClipboard();
@@ -37,9 +38,12 @@ export default function Editor({
     })),
   );
 
+  const visibleNodes = isLoadingFlow ? [] : nodes;
+  const visibleEdges = isLoadingFlow ? [] : edges;
+
   const hasActiveHydra = useMemo(
-    () => compileHydraGraph(nodes, edges).active,
-    [nodes, edges],
+    () => !isLoadingFlow && compileHydraGraph(nodes, edges).active,
+    [isLoadingFlow, nodes, edges],
   );
 
   return (
@@ -51,7 +55,18 @@ export default function Editor({
           tabIndex={0}
           aria-label="Patch canvas. Paste Strudel code or right-click empty space to add nodes."
         >
-          <HydraBackground />
+          {!isLoadingFlow && <HydraBackground />}
+          {isLoadingFlow && (
+            <div
+              role="status"
+              className="pointer-events-none absolute inset-0 z-20 grid place-items-center"
+            >
+              <div className="flex items-center gap-2 rounded-md border border-border/70 bg-card/95 px-3 py-2 font-mono text-xs text-muted-foreground shadow-sm">
+                <Loader2 className="size-3.5 animate-spin text-primary" />
+                <span>Loading No. {flowId?.toLocaleString()}…</span>
+              </div>
+            </div>
+          )}
           {clipboard.error && (
             <div
               role="alert"
@@ -65,8 +80,8 @@ export default function Editor({
           )}
           <ReactFlow
             {...connectionHandlers}
-            nodes={nodes}
-            edges={edges}
+            nodes={visibleNodes}
+            edges={visibleEdges}
             onNodesChange={onNodesChange}
             onEdgesChange={onEdgesChange}
             onConnect={onConnect}
