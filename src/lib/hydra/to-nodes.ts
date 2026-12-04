@@ -9,7 +9,7 @@ import {
   type HydraParamValue,
 } from './catalog';
 
-type BuiltHydraSubtree = {
+type Built = {
   nodes: AppNode[];
   edges: Edge[];
   sinkId: string;
@@ -20,35 +20,31 @@ type BuiltHydraSubtree = {
 const H_GAP = 48;
 const V_GAP = 24;
 
-function evalNumericArg(expr: Expression): number | null {
+function evalNum(expr: Expression): number | null {
   if (expr.type === 'Literal' && typeof expr.value === 'number') {
     return Number.isFinite(expr.value) ? expr.value : null;
   }
-  if (
-    expr.type === 'UnaryExpression' &&
-    (expr.operator === '-' || expr.operator === '+')
-  ) {
-    const inner = evalNumericArg(expr.argument);
-    if (inner === null) return null;
-    return expr.operator === '-' ? -inner : inner;
+  if (expr.type === 'UnaryExpression' && (expr.operator === '-' || expr.operator === '+')) {
+    const n = evalNum(expr.argument);
+    return n === null ? null : expr.operator === '-' ? -n : n;
   }
   if (expr.type === 'BinaryExpression') {
-    const left = evalNumericArg(expr.left as Expression);
-    const right = evalNumericArg(expr.right);
-    if (left === null || right === null) return null;
-    if (expr.operator === '+') return left + right;
-    if (expr.operator === '-') return left - right;
-    if (expr.operator === '*') return left * right;
-    if (expr.operator === '/' && right !== 0) return left / right;
+    const l = evalNum(expr.left as Expression);
+    const r = evalNum(expr.right);
+    if (l === null || r === null) return null;
+    if (expr.operator === '+') return l + r;
+    if (expr.operator === '-') return l - r;
+    if (expr.operator === '*') return l * r;
+    if (expr.operator === '/' && r !== 0) return l / r;
   }
   return null;
 }
 
-function evalParamArg(
+function evalParam(
   expr: Expression,
-  stringVars: Map<string, string>,
+  vars: Map<string, string>,
 ): HydraParamValue | null {
-  const num = evalNumericArg(expr);
+  const num = evalNum(expr);
   if (num !== null) return num;
   if (
     expr.type === 'CallExpression' &&
@@ -59,39 +55,27 @@ function evalParamArg(
     expr.arguments[0].type !== 'SpreadElement'
   ) {
     const arg = expr.arguments[0];
-    if (arg.type === 'Literal' && typeof arg.value === 'string') {
-      return { pattern: arg.value };
-    }
-    if (
-      arg.type === 'TemplateLiteral' &&
-      arg.expressions.length === 0 &&
-      arg.quasis.length === 1
-    ) {
+    if (arg.type === 'Literal' && typeof arg.value === 'string') return { pattern: arg.value };
+    if (arg.type === 'TemplateLiteral' && arg.expressions.length === 0 && arg.quasis.length === 1) {
       return { pattern: arg.quasis[0].value.cooked ?? arg.quasis[0].value.raw };
     }
-    if (arg.type === 'Identifier' && stringVars.has(arg.name)) {
-      return { pattern: stringVars.get(arg.name)! };
+    if (arg.type === 'Identifier' && vars.has(arg.name)) {
+      return { pattern: vars.get(arg.name)! };
     }
   }
   return null;
 }
 
-function estimateHydraNodeSize(paramCount: number, isOut = false) {
-  if (isOut) return { width: 240, height: 150 };
-  const cols = Math.min(3, Math.max(1, paramCount));
-  const rows = Math.ceil(paramCount / 3);
-  return {
-    width: Math.max(224, cols * 96 + 40),
-    height: paramCount === 0 ? 112 : Math.max(182, rows * 136 + 86),
-  };
-}
+const nodeSize = (paramCount: number, isOut = false) =>
+  isOut
+    ? { width: 240, height: 132 }
+    : {
+        width: Math.max(224, Math.min(3, Math.max(1, paramCount)) * 96 + 40),
+        height: paramCount === 0 ? 112 : Math.max(182, Math.ceil(paramCount / 3) * 136 + 86),
+      };
 
-function shiftNodes(nodes: AppNode[], dx: number, dy: number): AppNode[] {
-  return nodes.map((node) => ({
-    ...node,
-    position: { x: node.position.x + dx, y: node.position.y + dy },
-  }));
-}
+const shift = (nodes: AppNode[], dx: number, dy: number): AppNode[] =>
+  nodes.map((n) => ({ ...n, position: { x: n.position.x + dx, y: n.position.y + dy } }));
 
 export function hydraCodeToNodes(
   code: string,
@@ -109,99 +93,93 @@ export function hydraCodeToNodes(
     return null;
   }
 
-  const stringVars = new Map<string, string>();
+  const vars = new Map<string, string>();
   for (const stmt of program.body) {
     if (stmt.type !== 'VariableDeclaration') continue;
-    for (const decl of stmt.declarations) {
-      if (decl.id.type !== 'Identifier' || !decl.init) continue;
-      if (decl.init.type === 'Literal' && typeof decl.init.value === 'string') {
-        stringVars.set(decl.id.name, decl.init.value);
-      } else if (
-        decl.init.type === 'TemplateLiteral' &&
-        decl.init.expressions.length === 0 &&
-        decl.init.quasis.length === 1
-      ) {
-        stringVars.set(
-          decl.id.name,
-          decl.init.quasis[0].value.cooked ?? decl.init.quasis[0].value.raw,
-        );
+    for (const d of stmt.declarations) {
+      if (d.id.type !== 'Identifier' || !d.init) continue;
+      if (d.init.type === 'Literal' && typeof d.init.value === 'string') {
+        vars.set(d.id.name, d.init.value);
+      } else if (d.init.type === 'TemplateLiteral' && d.init.expressions.length === 0 && d.init.quasis.length === 1) {
+        vars.set(d.id.name, d.init.quasis[0].value.cooked ?? d.init.quasis[0].value.raw);
       }
     }
   }
 
-  function makeEdge(
-    source: string,
-    target: string,
-    targetHandle?: string,
-  ): Edge {
+  const makeEdge = (source: string, target: string, targetHandle?: string): Edge => ({
+    id: nanoid(),
+    source,
+    target,
+    type: 'default',
+    ...(targetHandle ? { targetHandle } : {}),
+  });
+
+  function attach(
+    inputs: { sub: Built; handle?: string }[],
+    type: string,
+    data: Record<string, unknown>,
+    paramCount: number,
+    isOut = false,
+  ): Built {
+    const id = options.nextId();
+    const size = nodeSize(paramCount, isOut);
+    if (inputs.length === 0) {
+      return { nodes: [{ id, type, position: { x: 0, y: 0 }, data }], edges: [], sinkId: id, ...size };
+    }
+    let leftW = 0;
+    let leftH = 0;
+    const placed: AppNode[] = [];
+    const newEdges: Edge[] = [];
+    inputs.forEach(({ sub, handle }, i) => {
+      placed.push(...shift(sub.nodes, 0, leftH));
+      newEdges.push(...sub.edges, makeEdge(sub.sinkId, id, handle));
+      leftW = Math.max(leftW, sub.width);
+      leftH += sub.height + (i < inputs.length - 1 ? V_GAP : 0);
+    });
+    const height = Math.max(leftH, size.height);
     return {
-      id: nanoid(),
-      source,
-      target,
-      type: 'default',
-      ...(targetHandle ? { targetHandle } : {}),
+      nodes: [...placed, { id, type, position: { x: leftW + H_GAP, y: Math.round((height - size.height) / 2) }, data }],
+      edges: newEdges,
+      sinkId: id,
+      width: leftW + H_GAP + size.width,
+      height,
     };
   }
 
-  function buildExpr(expr: Expression): BuiltHydraSubtree | null {
-    if (expr.type !== 'CallExpression' || expr.optional) return null;
-    if (expr.arguments.some((a) => a.type === 'SpreadElement')) return null;
+  function build(expr: Expression): Built | null {
+    if (expr.type !== 'CallExpression' || expr.optional || expr.arguments.some((a) => a.type === 'SpreadElement')) {
+      return null;
+    }
     const args = expr.arguments as Expression[];
 
-    // Generator source call: osc(...), noise(...), src(o0), etc.
     if (expr.callee.type === 'Identifier') {
-      const name = expr.callee.name;
-      const spec = HYDRA_OPS_BY_NAME[name];
+      const spec = HYDRA_OPS_BY_NAME[expr.callee.name];
       if (!spec || spec.kind !== 'source') return null;
-
-      let buffer = 'o0';
-      const params = defaultParamsForOp(name);
-
+      const params = defaultParamsForOp(spec.name);
+      let buffer = 's0';
       if (spec.bufferArg) {
         if (args.length > 1) return null;
         if (args.length === 1) {
-          if (
-            args[0].type !== 'Identifier' ||
-            !/^[os][0-3]$/.test(args[0].name)
-          ) {
-            return null;
-          }
+          if (args[0].type !== 'Identifier' || !/^[os][0-3]$/.test(args[0].name)) return null;
           buffer = args[0].name;
         }
       } else {
         if (args.length > spec.params.length) return null;
         for (let i = 0; i < args.length; i++) {
-          const val = evalParamArg(args[i], stringVars);
+          const val = evalParam(args[i], vars);
           if (val === null) return null;
           params[spec.params[i].key] = val;
         }
       }
-
-      const id = options.nextId();
-      const size = estimateHydraNodeSize(spec.params.length);
-      return {
-        nodes: [
-          {
-            id,
-            type: hydraNodeTypeForKind('source'),
-            position: { x: 0, y: 0 },
-            data: {
-              title: spec.label,
-              op: spec.name,
-              params,
-              buffer,
-              state: options.state,
-            },
-          },
-        ],
-        edges: [],
-        sinkId: id,
-        width: size.width,
-        height: size.height,
-      };
+      return attach([], hydraNodeTypeForKind('source'), {
+        title: spec.label,
+        op: spec.name,
+        params,
+        buffer,
+        state: options.state,
+      }, spec.params.length);
     }
 
-    // Method call on a Hydra chain: .color(...), .diff(...), .modulate(...), .out(...)
     if (
       expr.callee.type === 'MemberExpression' &&
       !expr.callee.computed &&
@@ -210,132 +188,54 @@ export function hydraCodeToNodes(
       expr.callee.object.type !== 'Super'
     ) {
       const name = expr.callee.property.name;
-      const receiver = buildExpr(expr.callee.object);
+      const receiver = build(expr.callee.object);
       if (!receiver) return null;
 
       if (name === 'out') {
-        let buffer = 'o0';
         if (args.length > 1) return null;
+        let buffer = 'o0';
         if (args.length === 1) {
-          if (
-            args[0].type !== 'Identifier' ||
-            !/^o[0-3]$/.test(args[0].name)
-          ) {
-            return null;
-          }
+          if (args[0].type !== 'Identifier' || !/^o[0-3]$/.test(args[0].name)) return null;
           buffer = args[0].name;
         }
-        const id = options.nextId();
-        const size = estimateHydraNodeSize(0, true);
-        const totalHeight = Math.max(receiver.height, size.height);
-        const selfY = Math.round((totalHeight - size.height) / 2);
-        const recvY = Math.round((totalHeight - receiver.height) / 2);
-        return {
-          nodes: [
-            ...shiftNodes(receiver.nodes, 0, recvY),
-            {
-              id,
-              type: 'hydra-out-node',
-              position: { x: receiver.width + H_GAP, y: selfY },
-              data: {
-                title: 'Output',
-                buffer,
-                opacity: 0.45,
-                state: options.state,
-              },
-            },
-          ],
-          edges: [...receiver.edges, makeEdge(receiver.sinkId, id)],
-          sinkId: id,
-          width: receiver.width + H_GAP + size.width,
-          height: totalHeight,
-        };
+        return attach([{ sub: receiver }], 'hydra-out-node', {
+          title: 'Output',
+          buffer,
+          opacity: 0.45,
+          state: options.state,
+        }, 0, true);
       }
 
       const spec = HYDRA_OPS_BY_NAME[name];
       if (!spec || spec.kind === 'source') return null;
-
       const params = defaultParamsForOp(name);
-      let textureSubtree: BuiltHydraSubtree | null = null;
-      let paramStartIndex = 0;
-
+      const inputs: { sub: Built; handle?: string }[] = [{ sub: receiver }];
+      let startIdx = 0;
       if (spec.takesTexture) {
         if (args.length < 1) return null;
-        textureSubtree = buildExpr(args[0]);
-        if (!textureSubtree) return null;
-        paramStartIndex = 1;
+        const tex = build(args[0]);
+        if (!tex) return null;
+        inputs.push({ sub: tex, handle: 'argument:0' });
+        startIdx = 1;
       }
-
-      const numericArgCount = args.length - paramStartIndex;
-      if (numericArgCount > spec.params.length) return null;
-      for (let i = 0; i < numericArgCount; i++) {
-        const val = evalParamArg(args[paramStartIndex + i], stringVars);
+      if (args.length - startIdx > spec.params.length) return null;
+      for (let i = 0; i < args.length - startIdx; i++) {
+        const val = evalParam(args[startIdx + i], vars);
         if (val === null) return null;
         params[spec.params[i].key] = val;
       }
-
-      const id = options.nextId();
-      const size = estimateHydraNodeSize(spec.params.length);
-
-      if (!textureSubtree) {
-        const totalHeight = Math.max(receiver.height, size.height);
-        const selfY = Math.round((totalHeight - size.height) / 2);
-        const recvY = Math.round((totalHeight - receiver.height) / 2);
-        return {
-          nodes: [
-            ...shiftNodes(receiver.nodes, 0, recvY),
-            {
-              id,
-              type: hydraNodeTypeForKind(spec.kind),
-              position: { x: receiver.width + H_GAP, y: selfY },
-              data: {
-                title: spec.label,
-                op: spec.name,
-                params,
-                state: options.state,
-              },
-            },
-          ],
-          edges: [...receiver.edges, makeEdge(receiver.sinkId, id)],
-          sinkId: id,
-          width: receiver.width + H_GAP + size.width,
-          height: totalHeight,
-        };
-      }
-
-      // 2-input Blend / Modulate node: stack receiver above texture branch
-      const leftWidth = Math.max(receiver.width, textureSubtree.width);
-      const leftHeight = receiver.height + V_GAP + textureSubtree.height;
-      const totalHeight = Math.max(leftHeight, size.height);
-      const selfY = Math.round((totalHeight - size.height) / 2);
-
-      return {
-        nodes: [
-          ...receiver.nodes,
-          ...shiftNodes(textureSubtree.nodes, 0, receiver.height + V_GAP),
-          {
-            id,
-            type: hydraNodeTypeForKind('mod'),
-            position: { x: leftWidth + H_GAP, y: selfY },
-            data: {
-              title: spec.label,
-              op: spec.name,
-              params,
-              argumentSlots: [0],
-              state: options.state,
-            },
-          },
-        ],
-        edges: [
-          ...receiver.edges,
-          ...textureSubtree.edges,
-          makeEdge(receiver.sinkId, id),
-          makeEdge(textureSubtree.sinkId, id, 'argument:0'),
-        ],
-        sinkId: id,
-        width: leftWidth + H_GAP + size.width,
-        height: totalHeight,
-      };
+      return attach(
+        inputs,
+        hydraNodeTypeForKind(spec.kind),
+        {
+          title: spec.label,
+          op: spec.name,
+          params,
+          ...(spec.takesTexture ? { argumentSlots: [0] } : {}),
+          state: options.state,
+        },
+        spec.params.length,
+      );
     }
 
     return null;
@@ -344,34 +244,24 @@ export function hydraCodeToNodes(
   const allNodes: AppNode[] = [];
   const allEdges: Edge[] = [];
   let cursorY = 0;
-  let maxWidth = 0;
+  let maxW = 0;
 
-  for (const statement of program.body) {
-    if (statement.type === 'VariableDeclaration') continue;
-    if (statement.type !== 'ExpressionStatement') return null;
-    let expr: Expression = statement.expression;
-    if (expr.type === 'AwaitExpression') expr = expr.argument;
-    if (
-      expr.type === 'CallExpression' &&
-      expr.callee.type === 'Identifier' &&
-      expr.callee.name === 'initHydra'
-    ) {
+  for (const stmt of program.body) {
+    if (stmt.type === 'VariableDeclaration') continue;
+    if (stmt.type !== 'ExpressionStatement') return null;
+    const expr = stmt.expression.type === 'AwaitExpression' ? stmt.expression.argument : stmt.expression;
+    if (expr.type === 'CallExpression' && expr.callee.type === 'Identifier' && expr.callee.name === 'initHydra') {
       continue;
     }
-    const built = buildExpr(statement.expression);
+    const built = build(stmt.expression);
     if (!built) return null;
-    allNodes.push(...shiftNodes(built.nodes, options.originX, options.originY + cursorY));
+    allNodes.push(...shift(built.nodes, options.originX, options.originY + cursorY));
     allEdges.push(...built.edges);
-    maxWidth = Math.max(maxWidth, built.width);
+    maxW = Math.max(maxW, built.width);
     cursorY += built.height + V_GAP;
   }
 
-  if (allNodes.length === 0) return null;
-
-  return {
-    nodes: allNodes,
-    edges: allEdges,
-    width: maxWidth,
-    height: cursorY - V_GAP,
-  };
+  return allNodes.length
+    ? { nodes: allNodes, edges: allEdges, width: maxW, height: cursorY - V_GAP }
+    : null;
 }

@@ -18,6 +18,7 @@ import {
   createNodeByType,
   type AppNodeType,
 } from '@/components/nodes/nodes';
+import { iconMapping } from '@/data/icon-mapping';
 import { radialMenuItems } from '@/data/radial-menu';
 import { useAppStore } from '@/store/app-store';
 import { getMenuSize } from '@/components/ui/radial-menu/geometry';
@@ -138,15 +139,19 @@ export function NodeContextMenu({
           label={label}
           icon={<Icon strokeWidth={1.7} />}
         >
-          {items.map((node) => (
-            <RadialMenuSubItem
-              key={node.id}
-              aria-label={`Add ${node.title}`}
-              onSelect={() => addNode(node.id)}
-            >
-              {node.title}
-            </RadialMenuSubItem>
-          ))}
+          {items.map((node) => {
+            const NodeIcon = iconMapping[node.icon];
+            return (
+              <RadialMenuSubItem
+                key={node.id}
+                aria-label={`Add ${node.title}`}
+                icon={<NodeIcon aria-hidden="true" />}
+                onSelect={() => addNode(node.id)}
+              >
+                {node.title}
+              </RadialMenuSubItem>
+            );
+          })}
         </RadialMenuItem>
       ))}
     </RadialMenu>

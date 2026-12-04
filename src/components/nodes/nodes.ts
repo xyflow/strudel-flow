@@ -95,6 +95,7 @@ function callNode(
   values: SimpleNode,
   options: {
     title?: string;
+    icon?: NodeDefinition['icon'];
     category?: NodeCategory;
     menuHidden?: boolean;
     order?: number;
@@ -113,7 +114,7 @@ function callNode(
     category:
       options.category ??
       (sourceCalls.has(firstCall) ? 'Instruments' : 'Audio Effects'),
-    icon: sourceCalls.has(firstCall) ? 'Music' : 'Waves',
+    icon: options.icon ?? (sourceCalls.has(firstCall) ? 'Music' : 'Waves'),
     order: options.order,
     menuHidden: options.menuHidden,
     defaults: { calls: defaults },
@@ -153,7 +154,7 @@ const ALL_NODES: NodeDefinition[] = [
     id: 'synth-select-node',
     title: 'Sound',
     category: 'Synths',
-    icon: 'CheckCheck',
+    icon: 'AudioWaveform',
     order: 9,
     component: SynthSelectNode,
     generate: generateSound,
@@ -162,7 +163,7 @@ const ALL_NODES: NodeDefinition[] = [
     id: 'samples-node',
     title: 'Samples',
     category: 'Synths',
-    icon: 'Music',
+    icon: 'Library',
     order: 10,
     component: SamplesControls,
     generate: (_values, input) => input,
@@ -196,12 +197,12 @@ const ALL_NODES: NodeDefinition[] = [
     component: ScaleNode,
     generate: generateScale,
   }),
-  callNode('adsr-node', { attack: 0.1, decay: 0.1, sustain: 0.7, release: 0.2 }, { title: 'ADSR' }),
-  callNode('level-node', { gain: 1, pan: 0.5, postgain: 1 }, { title: 'Gain' }),
-  callNode('lpf-node', { lpf: 1000, lpq: 1 }, { title: 'LPF' }),
-  callNode('phaser-node', { phaser: 1, phaserdepth: 0.5 }, { title: 'Phaser' }),
-  callNode('room-node', { room: 0, rsize: 1, rfade: 0.5, rlp: 10000, rdim: 8000 }, { title: 'Room' }),
-  callNode('texture-node', { distort: 0, crush: 16, fm: 0 }, { title: 'Distort' }),
+  callNode('adsr-node', { attack: 0.1, decay: 0.1, sustain: 0.7, release: 0.2 }, { title: 'ADSR', icon: 'Spline' }),
+  callNode('level-node', { gain: 1, pan: 0.5, postgain: 1 }, { title: 'Gain', icon: 'Volume2' }),
+  callNode('lpf-node', { lpf: 1000, lpq: 1 }, { title: 'LPF', icon: 'Filter' }),
+  callNode('phaser-node', { phaser: 1, phaserdepth: 0.5 }, { title: 'Phaser', icon: 'Waves' }),
+  callNode('room-node', { room: 0, rsize: 1, rfade: 0.5, rlp: 10000, rdim: 8000 }, { title: 'Room', icon: 'Box' }),
+  callNode('texture-node', { distort: 0, crush: 16, fm: 0 }, { title: 'Distort', icon: 'Zap' }),
 
   // Visuals (Hydra)
   customNode<HydraOpData>({

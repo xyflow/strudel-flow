@@ -7,7 +7,6 @@ import {
   Copy,
   LayoutGrid,
   Loader2,
-  Pencil,
   Plus,
   Share2,
   X,
@@ -24,7 +23,7 @@ import { PatternPanel } from './pattern-panel';
 import { PlayPauseButton } from './play-pause-button';
 import { ZoomSlider } from './zoom-slider';
 import { useAppStore } from '@/store/app-store';
-import { capturePatch, getEditToken, keepFlow, renameFlow } from '@/lib/patch';
+import { capturePatch, keepFlow } from '@/lib/patch';
 import { captureFlowThumbnail } from '@/lib/capture-thumb';
 import { markFlowKept } from '@/hooks/use-draft-state';
 
@@ -45,14 +44,9 @@ export function EditorToolbar({
   const error = useAppStore((state) => state.error);
   const setError = useAppStore((state) => state.setError);
 
-  const [renameOpen, setRenameOpen] = useState(false);
-  const [flowName, setFlowName] = useState('');
-  const [renameError, setRenameError] = useState<string | null>(null);
-  const [renaming, setRenaming] = useState(false);
   const [keeping, setKeeping] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState(false);
-  const canRename = flowId !== null && Boolean(getEditToken(flowId));
 
   const showNotice = (message: string) => {
     setNotice(message);
@@ -83,23 +77,6 @@ export function EditorToolbar({
       setError(err instanceof Error ? err.message : 'Could not share flow.');
     } finally {
       setKeeping(false);
-    }
-  };
-
-  const handleRename = async () => {
-    if (flowId === null || renaming) return;
-    setRenaming(true);
-    setRenameError(null);
-    try {
-      const saved = await renameFlow(flowId, flowName);
-      setRenameOpen(false);
-      showNotice(saved ? `Named “${saved}”` : `Cleared name`);
-    } catch (err) {
-      setRenameError(
-        err instanceof Error ? err.message : 'Could not rename flow.',
-      );
-    } finally {
-      setRenaming(false);
     }
   };
 
@@ -228,83 +205,19 @@ export function EditorToolbar({
         className="m-4! flex items-center gap-1 rounded-md border border-border/60 bg-card p-1 sm:m-6!"
       >
         {flowId !== null && (
-          <div className="flex items-center">
-            <button
-              type="button"
-              onClick={handleCopyFlowLink}
-              title="Copy share link"
-              className={`nodrag inline-flex h-8 items-center gap-1.5 border border-border/60 bg-background/60 px-2.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground ${
-                canRename ? 'rounded-l-md border-r-0' : 'rounded-md'
-              }`}
-            >
-              <span>No. {flowId.toLocaleString()}</span>
-              {copiedId ? (
-                <Check className="size-3 text-primary" />
-              ) : (
-                <Copy className="size-3" />
-              )}
-            </button>
-            {canRename && (
-              <Popover
-                open={renameOpen}
-                onOpenChange={(open) => {
-                  setRenameOpen(open);
-                  if (open) setRenameError(null);
-                }}
-              >
-                <PopoverTrigger asChild>
-                  <button
-                    type="button"
-                    title="Name this flow"
-                    aria-label="Name this flow"
-                    className="nodrag grid h-8 w-7 place-items-center rounded-r-md border border-border/60 bg-background/60 text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
-                  >
-                    <Pencil className="size-3" />
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent
-                  side="bottom"
-                  align="end"
-                  sideOffset={12}
-                  className="w-64 rounded-lg p-3 shadow-lg"
-                >
-                  <form
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      void handleRename();
-                    }}
-                    className="flex flex-col gap-2"
-                  >
-                    <input
-                      type="text"
-                      autoFocus
-                      maxLength={48}
-                      placeholder="Name this flow"
-                      aria-label="Flow name"
-                      value={flowName}
-                      onChange={(event) => {
-                        setFlowName(event.target.value);
-                        if (renameError) setRenameError(null);
-                      }}
-                      className="nodrag h-8 w-full rounded-md border border-border bg-background/60 px-2.5 text-xs text-foreground outline-none placeholder:text-muted-foreground/60 focus:border-primary/60"
-                    />
-                    {renameError && (
-                      <p role="alert" className="text-[11px] text-destructive">
-                        {renameError}
-                      </p>
-                    )}
-                    <button
-                      type="submit"
-                      disabled={renaming}
-                      className="inline-flex h-8 w-full items-center justify-center rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
-                    >
-                      {renaming ? 'Saving…' : 'Save name'}
-                    </button>
-                  </form>
-                </PopoverContent>
-              </Popover>
+          <button
+            type="button"
+            onClick={handleCopyFlowLink}
+            title="Copy share link"
+            className="nodrag inline-flex h-8 items-center gap-1.5 rounded-md border border-border/60 bg-background/60 px-2.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
+          >
+            <span>No. {flowId.toLocaleString()}</span>
+            {copiedId ? (
+              <Check className="size-3 text-primary" />
+            ) : (
+              <Copy className="size-3" />
             )}
-          </div>
+          </button>
         )}
         <button
           type="button"

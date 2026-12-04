@@ -1,36 +1,10 @@
 import process from 'node:process';
 import { Buffer } from 'node:buffer';
-import { randomUUID } from 'node:crypto';
-import {
-  RegExpMatcher,
-  englishDataset,
-  englishRecommendedTransformers,
-} from 'obscenity';
 
 const MAX_STATE_BYTES = 150_000;
 const MAX_THUMB_BYTES = 350_000;
-const MAX_NAME_LENGTH = 48;
 const DEFAULT_LIMIT = 24;
 const MAX_LIMIT = 48;
-
-const profanityMatcher = new RegExpMatcher({
-  ...englishDataset.build(),
-  ...englishRecommendedTransformers,
-});
-
-function sanitizeName(raw: unknown): { value: string; error?: string } {
-  if (typeof raw !== 'string') return { value: '' };
-  const cleaned = raw
-    .replace(/[\p{Cc}\p{Cf}]/gu, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, MAX_NAME_LENGTH);
-  if (!cleaned) return { value: '' };
-  if (/https?:\/\/|www\./i.test(cleaned) || profanityMatcher.hasMatch(cleaned)) {
-    return { value: '', error: 'Please choose a different name.' };
-  }
-  return { value: cleaned };
-}
 
 function getSupabaseConfig() {
   const url = (
@@ -80,8 +54,7 @@ function isValidFlowState(value: unknown): boolean {
   if (!Array.isArray(state.edges)) return false;
   if (typeof state.theme !== 'string') return false;
   const cpm = Number(state.cpm);
-  if (!Number.isFinite(cpm) || cpm <= 0) return false;
-  return true;
+  return Number.isFinite(cpm) && cpm > 0;
 }
 
 export async function GET(request: Request): Promise<Response> {
@@ -102,7 +75,7 @@ export async function GET(request: Request): Promise<Response> {
   const idsParam = searchParams.get('ids');
 
   const query = new URLSearchParams({
-    select: 'id,created_at,name,summary,thumb_url',
+    select: 'id,created_at,summary,thumb_url',
     order: 'id.desc',
     limit: String(limit + 1),
   });
@@ -135,7 +108,6 @@ export async function GET(request: Request): Promise<Response> {
   const rows = (await res.json()) as {
     id: number;
     created_at: string;
-    name: string;
     summary: string;
     thumb_url: string;
   }[];
@@ -157,29 +129,18 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
-  let body: {
-    name?: unknown;
-    state?: unknown;
-    summary?: unknown;
-    thumbnail?: unknown;
-  };
+  let body: { state?: unknown; summary?: unknown; thumbnail?: unknown };
   try {
     body = (await request.json()) as typeof body;
   } catch {
     return jsonResponse({ error: 'Invalid JSON body.' }, 400);
   }
 
-  const parsedName = sanitizeName(body.name);
-  if (parsedName.error) {
-    return jsonResponse({ error: parsedName.error }, 400);
-  }
-
   if (!isValidFlowState(body.state)) {
     return jsonResponse({ error: 'Flow must contain at least one valid node.' }, 400);
   }
 
-  const serializedState = JSON.stringify(body.state);
-  if (serializedState.length > MAX_STATE_BYTES) {
+  if (JSON.stringify(body.state).length > MAX_STATE_BYTES) {
     return jsonResponse({ error: 'Flow is too large to save.' }, 413);
   }
 
@@ -210,22 +171,13 @@ export async function POST(request: Request): Promise<Response> {
     }
   }
 
-  const editToken = randomUUID();
-
-  // 1. Insert the flow row to obtain its sequential ID
   const insertRes = await fetch(`${config.url}/rest/v1/flows`, {
     method: 'POST',
     headers: supabaseHeaders(config.key, {
       'Content-Type': 'application/json',
       Prefer: 'return=representation',
     }),
-    body: JSON.stringify({
-      name: parsedName.value,
-      edit_token: editToken,
-      state: body.state,
-      summary,
-      thumb_url: '',
-    }),
+    body: JSON.stringify({ state: body.state, summary, thumb_url: '' }),
   });
 
   if (!insertRes.ok) {
@@ -235,7 +187,6 @@ export async function POST(request: Request): Promise<Response> {
   const inserted = (await insertRes.json()) as {
     id: number;
     created_at: string;
-    name: string;
     summary: string;
     thumb_url: string;
   }[];
@@ -246,7 +197,6 @@ export async function POST(request: Request): Promise<Response> {
 
   let thumbUrl = '';
 
-  // 2. Upload the canvas snapshot thumbnail to Supabase Storage
   if (thumbBytes) {
     const objectPath = `${created.id}.${thumbExt}`;
     const uploadRes = await fetch(
@@ -277,10 +227,8 @@ export async function POST(request: Request): Promise<Response> {
     {
       id: created.id,
       created_at: created.created_at,
-      name: created.name,
       summary: created.summary,
       thumb_url: thumbUrl,
-      edit_token: editToken,
     },
     201,
   );

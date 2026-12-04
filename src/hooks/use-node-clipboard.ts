@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useReactFlow, type Edge } from '@xyflow/react';
 import { nanoid } from 'nanoid';
 import { useAppStore } from '@/store/app-store';
-import { codeToNodes } from '@/lib/strudel/to-nodes';
+import { codeToNodes } from '@/lib/strudel/paste';
 import { generateOutput } from '@/lib/strudel/compiler';
 import { compileHydraGraph } from '@/lib/hydra/compiler';
 import { HYDRA_NODE_TYPES } from '@/lib/hydra/catalog';

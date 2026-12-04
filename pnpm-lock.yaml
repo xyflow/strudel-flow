@@ -50,9 +50,6 @@ importers:
       nanoid:
         specifier: ^5.0.9
         version: 5.1.5
-      obscenity:
-        specifier: ^0.4.6
-        version: 0.4.6
       react:
         specifier: 19.0.0
         version: 19.0.0
@@ -2093,10 +2090,6 @@ packages:
 
   node-releases@2.0.19:
     resolution: {integrity: sha512-xxOWJsBKtzAq7DY0J+DTzuz58K8e7sJbdgwkbMWQe8UYB6ekmsQ45q0M/tJDsGaZmbC+l7n57UV8Hl5tHxO9uw==}
-
-  obscenity@0.4.6:
-    resolution: {integrity: sha512-pHk7kNN7j3L3zGhhGnwxjvXIGsPpLrcZl2r58fqWh/V/rH6b/dafscj2sMmAY+A/9/wPsocLmimgGk2DKeKsFQ==}
-    engines: {node: '>=18.0.0'}
 
   once@1.4.0:
     resolution: {integrity: sha512-lNaJgI+2Q5URQBkccEKHTQOPaXdUxnZZElQTZY0MFUAuaEqe1E+Nyvgdz/aIyNi6Z9MzO5dv1H8n58/GELp3+w==}
@@ -4492,8 +4485,6 @@ snapshots:
   node-getopt@0.3.2: {}
 
   node-releases@2.0.19: {}
-
-  obscenity@0.4.6: {}
 
   once@1.4.0:
     dependencies:

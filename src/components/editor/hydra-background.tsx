@@ -1,96 +1,28 @@
 import { useEffect, useMemo, useRef } from 'react';
 import type Hydra from 'hydra-synth';
-import { analysers } from '@strudel/web';
+import { analysers, mini } from '@strudel/web';
 import { useAppStore } from '@/store/app-store';
 import { compileHydraGraph } from '@/lib/hydra/compiler';
 import { getSchedulerNow } from '@/lib/strudel/compiler';
-import { parseMiniNotation, type MiniNode } from '@/lib/strudel/mini-notation';
-
-function parseMod(mod?: string): { op: string; value: number } | null {
-  if (!mod) return null;
-  const match = /^([*!/@])(\d+(?:\.\d+)?|\.\d+)/.exec(mod);
-  if (!match) return null;
-  const value = Number(match[2]);
-  return Number.isFinite(value) ? { op: match[1], value } : null;
-}
-
-function stepWeight(node: MiniNode): number {
-  const m = parseMod(node.mod);
-  if (m?.op === '@') return Math.max(0.01, m.value);
-  if (m?.op === '!') return Math.max(1, Math.round(m.value));
-  return 1;
-}
-
-function evalMiniAt(node: MiniNode, cycle: number): number {
-  const m = parseMod(node.mod);
-  let t = cycle;
-  if (m?.op === '*') t = cycle * m.value;
-  else if (m?.op === '/') t = cycle / Math.max(0.01, m.value);
-
-  if (node.type === 'rest') return 0;
-
-  if (node.type === 'atom') {
-    const n = Number(node.value);
-    return Number.isFinite(n) ? n : 0;
-  }
-
-  if (node.type === 'alt') {
-    if (node.items.length === 0) return 0;
-    const idx =
-      ((Math.floor(t) % node.items.length) + node.items.length) %
-      node.items.length;
-    const frac = ((t % 1) + 1) % 1;
-    const subCycle = Math.floor(t / node.items.length) + frac;
-    return evalMiniAt(node.items[idx], subCycle);
-  }
-
-  if (node.type === 'stack') {
-    return node.items.length > 0 ? evalMiniAt(node.items[0], t) : 0;
-  }
-
-  // seq
-  if (node.items.length === 0) return 0;
-  const expanded: { item: MiniNode; weight: number }[] = [];
-  for (const item of node.items) {
-    const im = parseMod(item.mod);
-    if (im?.op === '!') {
-      const count = Math.max(1, Math.min(32, Math.round(im.value)));
-      const stripped: MiniNode = { ...item, mod: undefined };
-      for (let i = 0; i < count; i++) expanded.push({ item: stripped, weight: 1 });
-    } else {
-      expanded.push({ item, weight: stepWeight(item) });
-    }
-  }
-
-  const totalWeight = expanded.reduce((acc, entry) => acc + entry.weight, 0);
-  if (totalWeight <= 0) return 0;
-  const phase = (((t % 1) + 1) % 1) * totalWeight;
-  let cursor = 0;
-  for (const entry of expanded) {
-    const next = cursor + entry.weight;
-    if (phase < next || entry === expanded[expanded.length - 1]) {
-      const localPhase = (phase - cursor) / entry.weight;
-      return evalMiniAt(entry.item, Math.floor(t) + localPhase);
-    }
-    cursor = next;
-  }
-  return 0;
-}
 
 function createHydraPatternHelper() {
   return (input: unknown) => {
     if (typeof input === 'number') return () => input;
     const raw = String(input ?? '').trim();
-    const ast = parseMiniNotation(raw);
-    if (!ast) {
+    if (!raw) return () => 0;
+    try {
+      const pattern = mini(raw);
+      return () => {
+        const now = getSchedulerNow();
+        const cycle = now > 0 ? now : performance.now() / 2000;
+        const hap = pattern.queryArc(cycle, cycle + 0.001)[0];
+        const value = Number(hap?.value);
+        return Number.isFinite(value) ? value : 0;
+      };
+    } catch {
       const fallback = Number(raw);
       return () => (Number.isFinite(fallback) ? fallback : 0);
     }
-    return () => {
-      const now = getSchedulerNow();
-      const cycle = now > 0 ? now : performance.now() / 2000;
-      return evalMiniAt(ast, cycle);
-    };
   };
 }
 
@@ -171,7 +103,11 @@ export function HydraBackground() {
       ctx.lineWidth = 2.5;
       ctx.beginPath();
 
-      if (isPlaying && activeAnalyser && typeof activeAnalyser.getFloatTimeDomainData === 'function') {
+      if (
+        isPlaying &&
+        activeAnalyser &&
+        typeof activeAnalyser.getFloatTimeDomainData === 'function'
+      ) {
         activeAnalyser.getFloatTimeDomainData(buf);
         for (let i = 0; i < buf.length; i++) {
           const x = (i / (buf.length - 1)) * w;

@@ -1,6 +1,4 @@
-import { Eye, EyeOff } from 'lucide-react';
 import type { CustomControlsProps } from '../types';
-import { cn } from '@/lib/utils';
 
 export type HydraOutData = {
   buffer?: string;
@@ -17,27 +15,12 @@ export function HydraOutControls({
     typeof values.opacity === 'number' && Number.isFinite(values.opacity)
       ? values.opacity
       : 0.45;
-  const paused = values.state === 'paused';
 
   return (
-    <div className="nodrag flex w-56 flex-col gap-2.5 px-3 pt-0.5 pb-3 font-mono text-xs">
+    <div className="nodrag flex w-56 flex-col gap-2 px-3 pt-0.5 pb-3 font-mono text-xs">
       <div className="flex items-center justify-between gap-2">
-        <button
-          type="button"
-          aria-label={paused ? 'Show visuals' : 'Hide visuals'}
-          aria-pressed={!paused}
-          onClick={() => onChange({ state: paused ? 'running' : 'paused' })}
-          className={cn(
-            'inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-[11px] font-medium transition-colors',
-            paused
-              ? 'border-border/70 bg-muted/40 text-muted-foreground hover:text-foreground'
-              : 'border-primary/40 bg-primary/12 text-primary',
-          )}
-        >
-          {paused ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-          <span>{paused ? 'Hidden' : 'Visible'}</span>
-        </button>
-        <span className="text-[11px] tabular-nums text-muted-foreground">
+        <span className="text-[11px] text-muted-foreground">Opacity</span>
+        <span className="text-[11px] tabular-nums text-foreground">
           {Math.round(opacity * 100)}%
         </span>
       </div>
@@ -45,7 +28,7 @@ export function HydraOutControls({
       <input
         type="range"
         aria-label="Background opacity"
-        min={0.1}
+        min={0}
         max={1}
         step={0.05}
         value={opacity}
