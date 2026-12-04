@@ -1,16 +1,20 @@
-import type { CustomControlsProps } from '../../define-node';
-import type { ScopeData } from './scope';
 import { useEffect, useRef } from 'react';
+import { analysers, drawTimeScope } from '@strudel/web';
+import type { CustomControlsProps } from '../../types';
 import { ParameterKnob } from '../../shared/parameter-knob';
 import { useAppStore } from '@/store/app-store';
 import { findConnectedComponents } from '@/lib/graph-utils';
-import { drawScope } from '@/lib/strudel-scope';
-import { DEFAULT_SCOPE_SCALE, scopeIdForGroup } from './scope';
+import {
+  DEFAULT_SCOPE_SCALE,
+  scopeIdForGroup,
+  type ScopeData,
+} from './scope';
 
 export function ScopeNode({
   values: data,
   onChange,
   isPlaying: playing,
+  isMuted,
   id,
 }: CustomControlsProps<ScopeData>) {
   const scopeId = useAppStore((state) =>
@@ -36,17 +40,20 @@ export function ScopeNode({
         element.width = width;
         element.height = height;
       }
-      drawScope(
+      ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+      const active = playing && !isMuted;
+      drawTimeScope(active ? analysers[scopeId] : undefined, {
+        id: scopeId,
         ctx,
-        scopeId,
-        Number.isFinite(scale) ? scale : DEFAULT_SCOPE_SCALE,
-        playing,
-      );
-      if (playing) frame = requestAnimationFrame(draw);
+        scale: Number.isFinite(scale) ? scale : DEFAULT_SCOPE_SCALE,
+        pos: 0.5,
+        color: getComputedStyle(ctx.canvas).color,
+      });
+      if (active) frame = requestAnimationFrame(draw);
     };
     draw();
     return () => cancelAnimationFrame(frame);
-  }, [scopeId, scale, playing]);
+  }, [scopeId, scale, playing, isMuted]);
 
   return (
     <div className="w-72 max-w-[calc(100vw-32px)] space-y-3 px-4 pb-4">

@@ -57,6 +57,7 @@ export function AppearancePopover() {
       <PopoverContent
         side="bottom"
         align="end"
+        sideOffset={12}
         aria-label="Appearance settings"
         className="nowheel max-h-[calc(100dvh-100px)] w-[min(420px,calc(100vw-24px))] overflow-y-auto rounded-lg p-4"
       >

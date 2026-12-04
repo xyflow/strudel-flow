@@ -1,0 +1,11 @@
+{
+  "functions": {
+    "api/flow-page.ts": {
+      "includeFiles": "dist/index.html"
+    }
+  },
+  "rewrites": [
+    { "source": "/:id(\\d+)", "destination": "/api/flow-page?id=:id" },
+    { "source": "/((?!api/).*)", "destination": "/index.html" }
+  ]
+}

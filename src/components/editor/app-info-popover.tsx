@@ -17,6 +17,7 @@ export function AppInfoPopover() {
       <PopoverContent
         side="bottom"
         align="end"
+        sideOffset={12}
         className="w-72 rounded-lg text-xs leading-relaxed"
       >
         <h3 className="mb-2 text-sm font-semibold">Strudel Flow</h3>
@@ -35,8 +36,12 @@ export function AppInfoPopover() {
             space to add a connected node.
           </li>
           <li>
-            Drag a dial up or down to change effects . Hold Shift for fine
+            Drag a dial up or down to change effects. Hold Shift for fine
             control.
+          </li>
+          <li>
+            Paste Strudel or Hydra code directly onto the canvas to turn it into
+            nodes, or copy selected nodes back out as code.
           </li>
         </ul>
         <p className="mt-4 border-t pt-3 text-muted-foreground">

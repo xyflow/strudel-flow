@@ -45,7 +45,7 @@ export function RadialMenu({
   isTriggerTarget = () => true,
   openOnTouchTap = false,
   ariaLabel = 'Radial menu',
-  hoverDelay = 50,
+  hoverDelay = 180,
 }: RadialMenuProps) {
   const triggerRef = useRef<HTMLSpanElement>(null);
   const animateNextOpen = useRef(false);

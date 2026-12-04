@@ -5,9 +5,21 @@ import { fileURLToPath } from 'url';
 import process from 'node:process';
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  define: {
+    global: 'globalThis',
+  },
+  optimizeDeps: {
+    esbuildOptions: {
+      define: {
+        global: 'globalThis',
+      },
+    },
+  },
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
+      '@strudel/core': '@strudel/web',
+      '@strudel/webaudio': '@strudel/web',
     },
   },
   base:

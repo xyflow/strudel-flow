@@ -19,6 +19,7 @@ export const DRUM_CATEGORIES: SoundCategory[] = [
     label: 'Snares',
     options: [
       'sd',
+      'rim',
       'dr_few',
       'drum',
       'drumtraks',
@@ -31,8 +32,8 @@ export const DRUM_CATEGORIES: SoundCategory[] = [
     ],
   },
   {
-    label: 'Hi-Hats',
-    options: ['hh', 'linnhats', 'dr', 'dr2', 'dr55'],
+    label: 'Hi-Hats & Cymbals',
+    options: ['hh', 'oh', 'rd', 'cr', 'linnhats', 'dr', 'dr2', 'dr55'],
   },
   {
     label: 'Claps',
@@ -40,7 +41,7 @@ export const DRUM_CATEGORIES: SoundCategory[] = [
   },
   {
     label: 'Percussion',
-    options: ['clak', 'click', 'stomp', 'tabla', 'tabla2', 'tablex'],
+    options: ['lt', 'mt', 'ht', 'cb', 'clak', 'click', 'stomp', 'tabla', 'tabla2', 'tablex'],
   },
 ];
 
@@ -153,7 +154,6 @@ const SOUND_OPTIONS = [
   'mouth',
   'mp3',
   'msg',
-  'mute',
   'newnotes',
   'noise',
   'noise2',
@@ -216,25 +216,36 @@ const _synthCategorized = [
     ],
   },
   {
-    label: 'Leads',
+    label: 'Keys & Leads',
     options: [
-      'tri',
+      'piano',
+      'supersaw',
+      'triangle',
       'square',
+      'sawtooth',
+      'sine',
       'arp',
       'arpy',
-      'lead',
       'hoover',
       'juno',
-      'saw',
       'stab',
       'simplesine',
-      'sine',
       'pluck',
     ],
   },
   {
-    label: 'Pads',
-    options: ['pad', 'padlong', 'space', 'newnotes', 'notes'],
+    label: 'Pads & Noise',
+    options: [
+      'pad',
+      'padlong',
+      'space',
+      'newnotes',
+      'notes',
+      'white',
+      'pink',
+      'brown',
+      'crackle',
+    ],
   },
 ];
 

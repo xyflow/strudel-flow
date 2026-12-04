@@ -1,73 +1,210 @@
-import '@/lib/strudel-scope';
 import { useEffect, useMemo, useRef } from 'react';
 import { useAppStore } from '@/store/app-store';
-import { generateOutput } from '@/lib/strudel';
+import { generateOutput, setSchedulerNow } from '@/lib/strudel/compiler';
 import {
-  initStrudel,
+  Pattern,
+  aliasBank,
   evaluate,
+  getAudioContext,
   hush,
+  initAudio,
+  initStrudel,
   samples,
   type StrudelSession,
 } from '@strudel/web';
-import { setSchedulerNow } from '@/lib/strudel-clock';
+import { registerSoundfonts } from '@strudel/soundfonts';
+
+Pattern.prototype._scope = function ({ id = 1 } = {}) {
+  return this.analyze(id);
+};
+Pattern.prototype._tscope = Pattern.prototype._scope;
+// Shorthand alias used in newer Strudel snippets
+if (!Pattern.prototype.pws && Pattern.prototype.pwsweep) {
+  Pattern.prototype.pws = Pattern.prototype.pwsweep;
+}
+
+const STRUDEL_CDN = 'https://strudel.b-cdn.net';
+const loadedSampleSources = new Set<string>();
+let audioInitPromise: Promise<void> | null = null;
 
 const ready: Promise<StrudelSession> = initStrudel().then(
   (session: StrudelSession) => {
     setSchedulerNow(() => session.scheduler.now());
+    try {
+      registerSoundfonts();
+    } catch (err) {
+      console.warn('Could not register soundfonts:', err);
+    }
+    // Load standard Strudel REPL sample libraries in the background without blocking playback
+    void Promise.allSettled([
+      samples(`${STRUDEL_CDN}/piano.json`, `${STRUDEL_CDN}/piano/`),
+      samples(`${STRUDEL_CDN}/uzu-drumkit.json`, `${STRUDEL_CDN}/uzu-drumkit/`),
+      samples(
+        `${STRUDEL_CDN}/tidal-drum-machines.json`,
+        `${STRUDEL_CDN}/tidal-drum-machines/machines/`,
+      ),
+      samples(`${STRUDEL_CDN}/vcsl.json`, `${STRUDEL_CDN}/VCSL/`),
+      samples(
+        `${STRUDEL_CDN}/uzu-wavetables.json`,
+        `${STRUDEL_CDN}/uzu-wavetables/`,
+      ),
+      samples(`${STRUDEL_CDN}/mridangam.json`, `${STRUDEL_CDN}/mrid/`),
+      samples('github:tidalcycles/dirt-samples'),
+      aliasBank(`${STRUDEL_CDN}/tidal-drum-machines-alias.json`),
+    ]);
     return session;
   },
 );
-void ready.catch((error: unknown) => {
-  useAppStore
-    .getState()
-    .setError(
-      error instanceof Error ? error.message : 'Audio could not start.',
-    );
-});
-samples('github:tidalcycles/dirt-samples');
 
-async function evaluateAudio(pattern: string) {
-  const session = await ready;
-  await evaluate(pattern);
-  if (session.state.evalError) throw session.state.evalError;
+void ready.catch((error: unknown) => {
+  console.warn('Audio init warning:', error);
+});
+
+async function tryEvaluate(
+  session: StrudelSession,
+  code: string,
+): Promise<boolean> {
+  try {
+    await evaluate(code);
+    return !session.state.evalError;
+  } catch {
+    return false;
+  }
 }
 
-type PlaybackAdapter = {
-  evaluate: (pattern: string) => unknown | Promise<unknown>;
-  hush: () => void;
-  onError: (error: unknown) => void;
+async function evaluateAudio(
+  pattern: string,
+  sampleSources: (string | Record<string, string | string[]>)[],
+) {
+  const { setLoadingStatus } = useAppStore.getState();
+
+  const pendingSources = sampleSources.filter((src) => {
+    const key = typeof src === 'string' ? src : JSON.stringify(src);
+    return !loadedSampleSources.has(key);
+  });
+
+  if (pendingSources.length > 0) {
+    setLoadingStatus(
+      pendingSources.length === 1 && typeof pendingSources[0] === 'string'
+        ? `Loading ${pendingSources[0]}…`
+        : 'Loading samples…',
+    );
+  }
+
+  try {
+    const session = await ready;
+
+    try {
+      const ctx = getAudioContext();
+      if (ctx.state === 'suspended') {
+        await ctx.resume();
+      }
+      // Ensure AudioWorklet modules (pulse, noise, etc.) are loaded even when
+      // playback starts via Spacebar or before a document mousedown event.
+      if (!audioInitPromise) {
+        audioInitPromise = initAudio().catch((err: unknown) => {
+          audioInitPromise = null;
+          console.warn('Audio worklet init warning:', err);
+        });
+      }
+      await audioInitPromise;
+    } catch {
+      // Ignore AudioContext resume errors before user gesture
+    }
+
+    if (pendingSources.length > 0) {
+      await Promise.allSettled(
+        pendingSources.map(async (src) => {
+          try {
+            await samples(src);
+            const key = typeof src === 'string' ? src : JSON.stringify(src);
+            loadedSampleSources.add(key);
+          } catch (err) {
+            console.warn('Skipping sample source:', src, err);
+          }
+        }),
+      );
+    }
+
+    if (await tryEvaluate(session, pattern)) return;
+
+    // Graceful fallback: if one track fails, skip it and play the tracks that work
+    const lines = pattern.split('\n');
+    const header: string[] = [];
+    const tracks: string[] = [];
+    let currentTrack: string[] | null = null;
+    for (const line of lines) {
+      if (line.trimStart().startsWith('$:')) {
+        if (currentTrack) tracks.push(currentTrack.join('\n'));
+        currentTrack = [line];
+      } else if (currentTrack) {
+        currentTrack.push(line);
+      } else {
+        header.push(line);
+      }
+    }
+    if (currentTrack) tracks.push(currentTrack.join('\n'));
+
+    if (tracks.length > 1) {
+      const working: string[] = [];
+      for (const track of tracks) {
+        const candidate = [...header, track].join('\n');
+        if (await tryEvaluate(session, candidate)) {
+          working.push(track);
+        } else {
+          console.warn('Skipping failing track:', track, session.state.evalError);
+        }
+      }
+      if (working.length > 0) {
+        await tryEvaluate(session, [...header, ...working].join('\n'));
+        return;
+      }
+    }
+
+    console.warn('Skipping failing pattern:', session.state.evalError);
+  } finally {
+    setLoadingStatus(null);
+  }
+}
+
+type PlaybackRequest = {
+  pattern: string;
+  sampleSources: (string | Record<string, string | string[]>)[];
 };
+
+type PlaybackAdapter = {
+  evaluate: (req: PlaybackRequest) => unknown | Promise<unknown>;
+  hush: () => void;
+};
+
 function createPlaybackEngine(adapter: PlaybackAdapter) {
-  let desired: string | null = null;
-  let applied: string | null = null;
+  let desired: PlaybackRequest | null = null;
+  let appliedKey: string | null = null;
   let busy = false;
   let disposed = false;
-  let revision = 0;
   let stopGeneration = 0;
+
+  const keyOf = (req: PlaybackRequest) =>
+    `${req.pattern}\n__s:${JSON.stringify(req.sampleSources)}`;
 
   async function drain() {
     if (busy || disposed) return;
     busy = true;
     try {
-      while (!disposed && desired !== null && desired !== applied) {
-        const pattern = desired;
-        const startedAt = revision;
+      while (!disposed && desired !== null && keyOf(desired) !== appliedKey) {
+        const req = desired;
+        const reqKey = keyOf(req);
         const generation = stopGeneration;
         try {
-          await adapter.evaluate(pattern);
-          applied = generation === stopGeneration ? pattern : null;
+          await adapter.evaluate(req);
+          appliedKey = generation === stopGeneration ? reqKey : null;
         } catch (error) {
-          if (startedAt === revision && !disposed) {
-            desired = applied;
-            if (applied === null) {
-              adapter.hush();
-              adapter.onError(error);
-            }
-          }
+          console.warn('Audio evaluation skipped:', error);
+          appliedKey = reqKey;
         }
         if (disposed || desired === null) {
           adapter.hush();
-          applied = null;
+          appliedKey = null;
         }
       }
     } finally {
@@ -76,13 +213,12 @@ function createPlaybackEngine(adapter: PlaybackAdapter) {
   }
 
   return {
-    setPattern(pattern: string | null) {
+    setPattern(req: PlaybackRequest | null) {
       if (disposed) return;
-      revision += 1;
-      desired = pattern;
-      if (pattern === null) {
+      desired = req;
+      if (req === null) {
         stopGeneration += 1;
-        applied = null;
+        appliedKey = null;
         adapter.hush();
       } else {
         void drain();
@@ -95,60 +231,89 @@ function createPlaybackEngine(adapter: PlaybackAdapter) {
     },
   };
 }
+
 export function useWorkflowRunner() {
   const engine = useRef<ReturnType<typeof createPlaybackEngine> | null>(null);
   const nodes = useAppStore((state) => state.nodes);
   const edges = useAppStore((state) => state.edges);
   const cpm = useAppStore((state) => state.cpm);
-  const bpc = useAppStore((state) => state.bpc);
+  const notes = useAppStore((state) => state.notes);
   const setPattern = useAppStore((state) => state.setPattern);
   const isPlaying = useAppStore((state) => state.isPlaying);
-  const setError = useAppStore((state) => state.setError);
+  const setLoadingStatus = useAppStore((state) => state.setLoadingStatus);
+
+  const sampleSourcesKey = useMemo(() => {
+    const seen = new Set<string>();
+    const list: (string | Record<string, string | string[]>)[] = [];
+    for (const node of nodes) {
+      if (node.type !== 'samples-node') continue;
+      const value = (node.data.source || node.data.sampleMap) as
+        | string
+        | Record<string, string | string[]>
+        | undefined;
+      if (!value) continue;
+      const trimmed = typeof value === 'string' ? value.trim() : value;
+      if (!trimmed) continue;
+      const key = typeof trimmed === 'string' ? trimmed : JSON.stringify(trimmed);
+      if (!seen.has(key)) {
+        seen.add(key);
+        list.push(trimmed);
+      }
+    }
+    return JSON.stringify(list);
+  }, [nodes]);
 
   const compiled = useMemo(() => {
     try {
-      return { pattern: generateOutput(nodes, edges, cpm, bpc), error: null };
+      return generateOutput(nodes, edges, cpm, { notes });
     } catch (error) {
-      return {
-        pattern: '',
-        error: error instanceof Error ? error.message : String(error),
-      };
+      console.warn('Pattern compile skipped:', error);
+      return '';
     }
-  }, [nodes, edges, cpm, bpc]);
+  }, [nodes, edges, cpm, notes]);
 
   useEffect(() => {
     const instance = createPlaybackEngine({
-      evaluate: evaluateAudio,
+      evaluate: (req) => evaluateAudio(req.pattern, req.sampleSources),
       hush,
-      onError: (error) =>
-        setError(error instanceof Error ? error.message : String(error)),
     });
     engine.current = instance;
     return () => {
       instance.dispose();
       engine.current = null;
     };
-  }, [setError]);
+  }, []);
 
   useEffect(() => {
-    setPattern(compiled.pattern);
-    if (compiled.error) setError(compiled.error);
-  }, [compiled, setPattern, setError]);
+    setPattern(compiled);
+  }, [compiled, setPattern]);
 
   useEffect(() => {
-    const activePattern = compiled.pattern
+    const activePattern = compiled
       .split('\n')
       .filter((line) => !line.trim().startsWith('//'))
       .join('\n');
-    const hasNotes = activePattern.replace(/setcpm\([^)]+\)/g, '').trim();
-    if (!isPlaying || !hasNotes || compiled.error) {
+    const hasNotes = activePattern
+      .replace(/setcpm\([^)]+\)/g, '')
+      .replace(/await\s+samples\([^)]+\);?/g, '')
+      .trim();
+    if (!isPlaying || !hasNotes) {
+      setLoadingStatus(null);
       engine.current?.setPattern(null);
       return;
     }
+    const evalPattern = activePattern
+      .split('\n')
+      .filter((line) => !/^\s*await\s+samples\(/.test(line))
+      .join('\n');
+    const sampleSources = JSON.parse(sampleSourcesKey) as (
+      | string
+      | Record<string, string | string[]>
+    )[];
     const timer = window.setTimeout(
-      () => engine.current?.setPattern(activePattern),
+      () => engine.current?.setPattern({ pattern: evalPattern, sampleSources }),
       40,
     );
     return () => window.clearTimeout(timer);
-  }, [compiled.pattern, compiled.error, isPlaying]);
+  }, [compiled, isPlaying, sampleSourcesKey, setLoadingStatus]);
 }

@@ -1,0 +1,339 @@
+import { createElement, type ComponentType } from 'react';
+import type { XYPosition } from '@xyflow/react';
+import { nanoid } from 'nanoid';
+import {
+  Activity,
+  AudioWaveform,
+  Blend,
+  Box,
+  Clock,
+  Code,
+  Filter,
+  Grid3x3,
+  Library,
+  Music,
+  Music2,
+  Palette,
+  Shapes,
+  Sparkles,
+  Spline,
+  Volume2,
+  Waves,
+  Zap,
+} from 'lucide-react';
+import { useAppStore } from '@/store/app-store';
+import {
+  callsFromValues,
+  serializeCalls,
+  type SimpleNode,
+  type StrudelCall,
+} from '@/lib/strudel/calls';
+import { defaultParamsForOp } from '@/lib/hydra/catalog';
+import WorkflowNode from './shared/workflow-node';
+import { CodeControls } from './shared/code-controls';
+import { CallControls } from './effects/shared/call-controls';
+import { PadNode } from './instruments/pad/pad-node';
+import { generatePattern as generatePad, type PadData } from './instruments/pad/pad';
+import { ChordPadNode } from './instruments/pad/chord-pad-node';
+import { generateChordPattern, type ChordPadData } from './instruments/pad/chords';
+import { SynthSelectNode } from './sounds/synth-select/synth-select-node';
+import { generatePattern as generateSound, type VoiceData } from './sounds/synth-select/synth-select';
+import { SamplesControls, type SamplesData } from './sounds/samples/samples-controls';
+import { ScaleNode } from './effects/scale/scale-node';
+import { generatePattern as generateScale, type ScaleData } from './effects/scale/scale';
+import { ScopeNode } from './effects/scope/scope-node';
+import { generatePattern as generateScope, type ScopeData } from './effects/scope/scope';
+import { TimeNode } from './effects/time/time-node';
+import { generatePattern as generateTime, type TimeData } from './effects/time/time';
+import {
+  HydraColorControls,
+  HydraGeometryControls,
+  HydraModControls,
+  HydraSourceControls,
+  type HydraOpData,
+} from './visuals/hydra-op-controls';
+import {
+  DEFAULT_HYDRA_CODE,
+  HydraNodeControls,
+  type HydraData,
+} from './visuals/hydra-node';
+import type {
+  AppNode,
+  AppNodeType,
+  CustomControlsProps,
+  NodeCategory,
+  NodeDefinition,
+  NodeIcon,
+  WorkflowNodeData,
+  WorkflowNodeProps,
+} from './types';
+
+export type {
+  AppNode,
+  AppNodeType,
+  CustomControlsProps,
+  NodeCategory,
+  NodeDefinition,
+  WorkflowNodeData,
+  WorkflowNodeProps,
+} from './types';
+
+function customNode<T extends Record<string, unknown>>(config: {
+  id: string;
+  title: string;
+  category: NodeCategory;
+  icon: NodeIcon;
+  order?: number;
+  menuHidden?: boolean;
+  defaults?: T;
+  component: ComponentType<CustomControlsProps<T>>;
+  generate: (values: T, input: string, scopeId?: string) => string;
+}): NodeDefinition {
+  const defaults = (config.defaults ?? {}) as T;
+  return {
+    id: config.id,
+    title: config.title,
+    category: config.category,
+    icon: config.icon,
+    order: config.order,
+    menuHidden: config.menuHidden,
+    defaults,
+    generatePattern: (data, input, scopeId) =>
+      config.generate({ ...defaults, ...data } as T, input, scopeId),
+    renderControls: (data, update, context) =>
+      createElement(config.component, {
+        ...context,
+        values: { ...defaults, ...data } as T,
+        onChange: update,
+      }),
+  };
+}
+
+function hydraNode(
+  id: string,
+  title: string,
+  icon: NodeIcon,
+  order: number,
+  op: string,
+  component: ComponentType<CustomControlsProps<HydraOpData>>,
+  extra: Partial<HydraOpData> = {},
+): NodeDefinition {
+  return customNode<HydraOpData>({
+    id,
+    title,
+    category: 'Visuals',
+    icon,
+    order,
+    defaults: { op, params: defaultParamsForOp(op), ...extra },
+    component,
+    generate: (_values, input) => input,
+  });
+}
+
+function callNode(
+  id: string,
+  values: SimpleNode,
+  options: {
+    title?: string;
+    icon?: NodeIcon;
+    category?: NodeCategory;
+    menuHidden?: boolean;
+    order?: number;
+  } = {},
+): NodeDefinition {
+  const defaults = callsFromValues(values);
+  const title = options.title ?? defaults[0].name;
+  const getCalls = (data: Record<string, unknown>) =>
+    (data.calls ?? defaults) as StrudelCall[];
+  return {
+    id,
+    title,
+    category: options.category ?? 'Audio Effects',
+    icon: options.icon ?? Waves,
+    order: options.order,
+    menuHidden: options.menuHidden,
+    defaults: { calls: defaults },
+    generatePattern: (data, input) => serializeCalls(getCalls(data), input),
+    renderControls: (data, update) =>
+      createElement(CallControls, {
+        calls: getCalls(data),
+        onChange: (calls) => update({ calls }),
+      }),
+  };
+}
+
+const ALL_NODES: NodeDefinition[] = [
+  // Sounds
+  customNode<PadData>({
+    id: 'pad-node',
+    title: 'Pad',
+    category: 'Sounds',
+    icon: Grid3x3,
+    order: 1,
+    component: PadNode,
+    generate: generatePad,
+  }),
+  customNode<ChordPadData>({
+    id: 'chord-node',
+    title: 'Chords',
+    category: 'Sounds',
+    icon: Music2,
+    order: 2,
+    component: ChordPadNode,
+    generate: generateChordPattern,
+  }),
+  customNode<VoiceData>({
+    id: 'synth-select-node',
+    title: 'Sound',
+    category: 'Sounds',
+    icon: AudioWaveform,
+    order: 3,
+    component: SynthSelectNode,
+    generate: generateSound,
+  }),
+  customNode<SamplesData>({
+    id: 'samples-node',
+    title: 'Samples',
+    category: 'Sounds',
+    icon: Library,
+    order: 4,
+    component: SamplesControls,
+    generate: ({ selected }, input) => {
+      if (!selected) return input;
+      const call = `s(${JSON.stringify(selected)})`;
+      return input ? `${input}.${call}` : call;
+    },
+  }),
+  customNode<{ expression?: string }>({
+    id: 'expression-node',
+    title: 'Strudel',
+    category: 'Sounds',
+    icon: Code,
+    order: 5,
+    defaults: { expression: 'note("c4 e4 g4 b4").s("piano")' },
+    component: CodeControls,
+    generate: ({ expression }, input) => {
+      const code = (expression ?? '').trim().replace(/\n\s*\./g, '.');
+      if (!code) return input;
+      if (input) return code.startsWith('.') ? `${input}${code}` : `${input}.${code}`;
+      return `(${code})`;
+    },
+  }),
+
+  // Audio Effects
+  customNode<ScopeData>({
+    id: 'scope-node',
+    title: 'Scope',
+    category: 'Audio Effects',
+    icon: Activity,
+    order: 0,
+    component: ScopeNode,
+    generate: generateScope,
+  }),
+  customNode<TimeData>({
+    id: 'time-node',
+    title: 'Time',
+    category: 'Audio Effects',
+    icon: Clock,
+    order: 1,
+    component: TimeNode,
+    generate: generateTime,
+  }),
+  customNode<ScaleData>({
+    id: 'scale-node',
+    title: 'Scale',
+    category: 'Audio Effects',
+    icon: Music,
+    order: 2,
+    component: ScaleNode,
+    generate: generateScale,
+  }),
+  callNode('adsr-node', { attack: 0.1, decay: 0.1, sustain: 0.7, release: 0.2 }, { title: 'ADSR', icon: Spline }),
+  callNode('level-node', { gain: 1, pan: 0.5, postgain: 1 }, { title: 'Gain', icon: Volume2 }),
+  callNode('lpf-node', { lpf: 1000, lpq: 1 }, { title: 'LPF', icon: Filter }),
+  callNode('phaser-node', { phaser: 1, phaserdepth: 0.5 }, { title: 'Phaser', icon: Waves }),
+  callNode('room-node', { room: 0, rsize: 1, rfade: 0.5, rlp: 10000, rdim: 8000 }, { title: 'Room', icon: Box }),
+  callNode('texture-node', { distort: 0, crush: 16, fm: 0 }, { title: 'Distort', icon: Zap }),
+  callNode('effect-call-node', { gain: 1 }, { menuHidden: true }),
+
+  // Visuals (Hydra)
+  hydraNode('hydra-source-node', 'Source', Sparkles, 1, 'osc', HydraSourceControls, { buffer: 'o0' }),
+  hydraNode('hydra-color-node', 'Color', Palette, 2, 'color', HydraColorControls),
+  hydraNode('hydra-geometry-node', 'Geometry', Shapes, 3, 'kaleid', HydraGeometryControls),
+  hydraNode('hydra-mod-node', 'Blend / Mod', Blend, 4, 'modulate', HydraModControls, { argumentSlots: [0] }),
+  customNode<HydraData>({
+    id: 'hydra-node',
+    title: 'Hydra',
+    category: 'Visuals',
+    icon: Code,
+    order: 5,
+    defaults: { code: DEFAULT_HYDRA_CODE, opacity: 0.45 },
+    component: HydraNodeControls,
+    generate: (_values, input) => input,
+  }),
+];
+
+export const nodeDefinitions: Record<string, NodeDefinition> = Object.fromEntries(
+  [...ALL_NODES]
+    .sort(
+      (a, b) =>
+        (a.order ?? 100) - (b.order ?? 100) || a.title.localeCompare(b.title),
+    )
+    .map((definition) => [definition.id, definition]),
+);
+
+function createNodeComponent(definition: NodeDefinition) {
+  return function RegisteredNode({ id, data }: WorkflowNodeProps) {
+    const update = useAppStore((state) => state.updateNodeData);
+    const isPlaying = useAppStore((state) => state.isPlaying);
+    const nodeData =
+      definition.id === 'synth-select-node'
+        ? { ...data, title: 'Sound' }
+        : definition.id === 'expression-node'
+          ? { ...data, title: 'Strudel' }
+          : data;
+    return createElement(
+      WorkflowNode,
+      { id, data: nodeData, type: definition.id },
+      definition.renderControls?.(data, (updates) => update(id, updates), {
+        id,
+        isPlaying,
+        isMuted: data.state === 'paused',
+      }),
+    );
+  };
+}
+
+export const nodeTypes = Object.fromEntries(
+  Object.values(nodeDefinitions).map((definition) => [
+    definition.id,
+    createNodeComponent(definition),
+  ]),
+);
+
+export function createNodeByType({
+  type,
+  id = nanoid(),
+  position = { x: 0, y: 0 },
+  data,
+}: {
+  type: AppNodeType;
+  id?: string;
+  position?: XYPosition;
+  data?: WorkflowNodeData;
+}): AppNode {
+  if (!Object.prototype.hasOwnProperty.call(nodeDefinitions, type)) {
+    throw new Error(`Unknown node type: ${type}`);
+  }
+  const { title, defaults } = nodeDefinitions[type];
+  return {
+    id,
+    type,
+    position,
+    data: data ?? {
+      ...defaults,
+      title,
+      state: 'running',
+    },
+  };
+}

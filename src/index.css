@@ -210,6 +210,11 @@ body,
 }
 
 .reactflow-wrapper .react-flow {
+  --xy-edge-stroke: color-mix(in oklch, var(--foreground) 48%, transparent);
+  --xy-edge-stroke-selected: var(--primary);
+  --xy-edge-stroke-width: 2;
+  --xy-connectionline-stroke: var(--primary);
+  --xy-connectionline-stroke-width: 2;
   --xy-background-color: color-mix(
     in oklch,
     var(--accent) 40%,
@@ -217,12 +222,18 @@ body,
   );
 
   @variant dark {
+    --xy-edge-stroke: color-mix(in oklch, var(--foreground) 52%, transparent);
     --xy-background-color: color-mix(
       in oklch,
       var(--accent) 20%,
       var(--background)
     );
   }
+}
+
+.reactflow-wrapper[data-hydra-active='true'] .react-flow {
+  --xy-background-color: transparent !important;
+  background-color: transparent !important;
 }
 
 :root {

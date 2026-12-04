@@ -1,8 +1,18 @@
 import { useState } from 'react';
-import { Code2, Ellipsis, Trash2, Volume2, VolumeX } from 'lucide-react';
+import {
+  Code2,
+  Ellipsis,
+  Power,
+  Trash2,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { Position } from '@xyflow/react';
-import { WorkflowNodeData, AppNodeType } from '@/components/nodes/registry';
-import { nodeDefinitions } from '@/components/nodes/registry';
+import {
+  nodeDefinitions,
+  type AppNodeType,
+  type WorkflowNodeData,
+} from '@/components/nodes/nodes';
 import { BaseNode } from '@/components/nodes/shared/base-node';
 import { useAppStore } from '@/store/app-store';
 import PatternPopup from '@/components/nodes/shared/pattern-popup';
@@ -29,40 +39,76 @@ function WorkflowNode({
 }) {
   const [showCode, setShowCode] = useState(false);
   const removeNode = useAppStore((state) => state.removeNode);
-  const setGroupState = useAppStore((state) => state.setGroupState);
+  const updateNodeData = useAppStore((state) => state.updateNodeData);
+  const isPlaying = useAppStore((state) => state.isPlaying);
   const category = nodeDefinitions[type]?.category;
-  const isInstrument = category === 'Instruments';
+  const isSound = category === 'Sounds';
+  const isEffect = category === 'Audio Effects';
   const isPaused = data.state === 'paused';
+  const isBypassed = Boolean(data.bypassed);
+  const isActive = isPlaying && !isPaused && !isBypassed;
 
   return (
     <BaseNode
       data-muted={isPaused || undefined}
-      className={
-        isPaused ? 'border-amber-500/70 ring-1 ring-amber-500/25' : undefined
-      }
+      data-bypassed={isBypassed || undefined}
+      className={cn(
+        isPaused && 'border-amber-500/70 ring-1 ring-amber-500/25',
+        !isPaused && isBypassed && 'border-dashed border-border/80',
+      )}
     >
-      <BaseHandle
-        position={Position.Left}
-        type="target"
-        aria-label="Patch input"
-        style={{ top: 28 }}
-      />
+      {type !== 'hydra-source-node' && (
+        <BaseHandle
+          position={Position.Left}
+          type="target"
+          aria-label="Patch input"
+          style={{ top: 28 }}
+        />
+      )}
       <BaseHandle
         position={Position.Right}
         type="source"
         aria-label="Patch output"
         style={{ top: 28 }}
       />
-      <header className="mb-1 flex h-12 items-center gap-3 px-3">
+      {(Array.isArray(data.argumentSlots)
+        ? (data.argumentSlots as number[])
+        : []
+      ).map((argument, index) => (
+        <BaseHandle
+          key={argument}
+          id={`argument:${argument}`}
+          position={Position.Left}
+          type="target"
+          aria-label={
+            type === 'hydra-mod-node'
+              ? 'Texture input'
+              : `Modulation input ${argument + 1}`
+          }
+          style={{ top: 70 + index * 28 }}
+        />
+      ))}
+      <header className="mb-1 flex h-12 items-center gap-2.5 px-3">
+        <span
+          aria-hidden="true"
+          className={cn(
+            'size-2 shrink-0 rounded-full transition-colors',
+            isActive
+              ? 'bg-primary shadow-[0_0_8px_var(--primary)]'
+              : 'bg-muted-foreground/35',
+          )}
+        />
         <h3 className="flex-1 text-[11px] font-semibold tracking-[.16em] uppercase">
           {data.title}
         </h3>
         <div className="flex items-center gap-1">
-          {isInstrument && (
+          {isSound && (
             <Button
               variant="ghost"
-              aria-label={isPaused ? 'Unmute instrument' : 'Mute instrument'}
-              onClick={() => setGroupState(id, isPaused ? 'running' : 'paused')}
+              aria-label={isPaused ? 'Unmute track' : 'Mute track'}
+              onClick={() =>
+                updateNodeData(id, { state: isPaused ? 'running' : 'paused' })
+              }
               className={cn(
                 'nodrag size-7 rounded-md p-1 text-muted-foreground',
                 isPaused &&
@@ -74,6 +120,22 @@ function WorkflowNode({
               ) : (
                 <Volume2 className="size-3.5" />
               )}
+            </Button>
+          )}
+          {isEffect && (
+            <Button
+              variant="ghost"
+              aria-label={isBypassed ? 'Enable effect' : 'Bypass effect'}
+              aria-pressed={isBypassed}
+              title={isBypassed ? 'Enable effect' : 'Bypass effect'}
+              onClick={() => updateNodeData(id, { bypassed: !isBypassed })}
+              className={cn(
+                'nodrag size-7 rounded-md p-1 text-muted-foreground',
+                isBypassed &&
+                  'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+              )}
+            >
+              <Power className="size-3.5" />
             </Button>
           )}
           <DropdownMenu>
@@ -105,23 +167,23 @@ function WorkflowNode({
       {isPaused && (
         <div
           role="status"
-          className="mx-2 mb-4 flex items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-amber-800 dark:text-amber-200"
+          className="mx-2 mb-3 flex items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/15 px-2.5 py-1.5 text-amber-800 dark:text-amber-200"
         >
-          <VolumeX className="size-4 shrink-0" aria-hidden="true" />
-          <div className="flex-1">
-            <p className="text-xs font-semibold">Muted</p>
-            <p className="text-[10px] opacity-80">This group is silent</p>
-          </div>
+          <VolumeX className="size-3.5 shrink-0" aria-hidden="true" />
+          <span className="flex-1 text-xs font-medium">Muted</span>
           <button
-            aria-label={`Unmute ${data.title} group`}
-            onClick={() => setGroupState(id, 'running')}
-            className="nodrag rounded-md border border-amber-600/30 bg-background/70 px-2 py-1.5 text-xs font-semibold hover:bg-background"
+            type="button"
+            aria-label={`Unmute ${data.title}`}
+            onClick={() => updateNodeData(id, { state: 'running' })}
+            className="nodrag rounded border border-amber-600/30 bg-background/70 px-2 py-0.5 text-[11px] font-semibold hover:bg-background"
           >
             Unmute
           </button>
         </div>
       )}
-      {children}
+      <div className={cn(isBypassed && 'opacity-45 transition-opacity')}>
+        {children}
+      </div>
       {showCode && <PatternPopup id={id} />}
     </BaseNode>
   );
