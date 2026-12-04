@@ -77,10 +77,10 @@ export function FlowNotes() {
   const parsed = parseFlowNotes(notes);
 
   return (
-    <Panel position="bottom-right" className="m-4! sm:m-6!">
-      <div className="nodrag nopan group relative max-w-[min(320px,calc(100vw-160px))] rounded-md border border-border/70 bg-card/95 px-3 py-2.5 shadow-sm backdrop-blur-sm">
+    <Panel position="bottom-right" className="m-3! sm:m-6!">
+      <div className="nodrag nopan group relative max-w-[min(320px,calc(100vw-80px))] overflow-hidden rounded-md border border-border/70 bg-card/95 px-3 py-2 shadow-sm backdrop-blur-sm sm:py-2.5">
         {editing ? (
-          <div className="w-64 space-y-2">
+          <div className="w-[min(272px,calc(100vw-108px))] space-y-2">
             <textarea
               autoFocus
               rows={3}
@@ -95,13 +95,13 @@ export function FlowNotes() {
                 }
               }}
               placeholder="Track title&#10;by Your Name"
-              className="nowheel w-full resize-none rounded border border-border/70 bg-background/70 px-2 py-1.5 font-mono text-[11px] leading-relaxed text-foreground outline-none focus:border-primary/60"
+              className="nowheel box-border w-full resize-none rounded border border-border/70 bg-background/70 px-2 py-1.5 font-mono text-sm leading-relaxed text-foreground outline-none focus:border-primary/60 sm:text-[11px]"
             />
-            <div className="flex justify-end">
+            <div className="flex justify-end gap-1.5">
               <button
                 type="button"
                 onClick={() => setEditing(false)}
-                className="inline-flex h-6 items-center gap-1 rounded bg-primary px-2 text-[11px] font-medium text-primary-foreground transition-opacity hover:opacity-90"
+                className="inline-flex h-7 items-center gap-1 rounded bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 sm:h-6 sm:px-2 sm:text-[11px]"
               >
                 <Check className="size-3" />
                 <span>Done</span>
@@ -109,8 +109,8 @@ export function FlowNotes() {
             </div>
           </div>
         ) : (
-          <div className="pr-10">
-            <div className="absolute top-1.5 right-1.5 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+          <div className="pr-12">
+            <div className="absolute top-1.5 right-1.5 flex items-center gap-0.5 opacity-75 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
               <button
                 type="button"
                 aria-label="Edit notes"

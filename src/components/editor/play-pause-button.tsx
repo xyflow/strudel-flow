@@ -19,7 +19,7 @@ export function PlayPauseButton() {
             : 'Play (Space)'
       }
       aria-pressed={isPlaying}
-      className="size-11 rounded-md bg-primary text-primary-foreground hover:bg-primary/85 hover:text-primary-foreground"
+      className="size-8 rounded-md bg-primary p-0 text-primary-foreground hover:bg-primary/85 hover:text-primary-foreground sm:size-11"
     >
       {isLoading ? (
         <Loader2 className="size-4 animate-spin" />

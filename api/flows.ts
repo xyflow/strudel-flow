@@ -238,6 +238,7 @@ export async function POST(request: Request): Promise<Response> {
         method: 'POST',
         headers: supabaseHeaders(config.key, {
           'Content-Type': thumbMime,
+          'cache-control': '31536000',
           'x-upsert': 'true',
         }),
         body: new Uint8Array(thumbBytes),
@@ -253,6 +254,13 @@ export async function POST(request: Request): Promise<Response> {
         }),
         body: JSON.stringify({ thumb_url: thumbUrl }),
       });
+      // Pre-warm the edge thumbnail proxy so WhatsApp/iMessage unfurls hit cache immediately
+      try {
+        const origin = new URL(request.url).origin;
+        await fetch(`${origin}/thumb/${created.id}.jpg`);
+      } catch {
+        // Non-fatal warm-up
+      }
     }
   }
 

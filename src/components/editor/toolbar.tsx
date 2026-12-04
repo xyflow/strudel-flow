@@ -191,10 +191,10 @@ export function EditorToolbar({
       <Panel
         position="top-center"
         style={{ transform: 'translateX(-50%)' }}
-        className="m-0! mt-16! flex h-12 items-center gap-2 rounded-md border border-border/70 bg-card/95 py-1.5 pr-3 pl-1.5 sm:mt-6! sm:h-14"
+        className="m-0! mt-16! flex items-center gap-1.5 rounded-md border border-border/60 bg-card/95 p-0.5 pr-2.5 sm:mt-6! sm:h-14 sm:gap-2 sm:py-1.5 sm:pr-3 sm:pl-1.5"
       >
         <PlayPauseButton />
-        <div className="flex items-baseline gap-1.5">
+        <div className="flex items-baseline gap-1 sm:gap-1.5">
           <input
             type="number"
             aria-label="Tempo in beats per minute"
@@ -207,7 +207,7 @@ export function EditorToolbar({
               if (Number.isFinite(value))
                 setCpm(String(Math.min(200, Math.max(1, value))));
             }}
-            className="nodrag w-12 bg-transparent text-right font-mono text-xl tabular-nums outline-none focus-visible:rounded focus-visible:ring-2 focus-visible:ring-ring [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+            className="nodrag w-10 bg-transparent text-right font-mono text-base tabular-nums outline-none focus-visible:rounded focus-visible:ring-2 focus-visible:ring-ring [appearance:textfield] sm:w-12 sm:text-xl [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
           />
           <span className="text-[9px] font-medium tracking-widest text-muted-foreground">
             BPM
