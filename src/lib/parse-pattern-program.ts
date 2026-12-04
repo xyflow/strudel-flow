@@ -23,156 +23,96 @@ export type ParsedProgramMetadata = {
 };
 
 const HYDRA_ROOTS = new Set([
-  'osc',
-  'noise',
-  'voronoi',
-  'shape',
-  'gradient',
-  'src',
-  'solid',
-  'render',
-  'hush',
-  'o0',
-  'o1',
-  'o2',
-  'o3',
-  's0',
-  's1',
-  's2',
-  's3',
+  'osc', 'noise', 'voronoi', 'shape', 'gradient', 'src', 'solid',
+  'render', 'hush', 'o0', 'o1', 'o2', 'o3', 's0', 's1', 's2', 's3',
 ]);
 
-function numericValue(expression: Expression): number | undefined {
-  if (expression.type === 'Literal' && typeof expression.value === 'number')
-    return expression.value;
-  if (expression.type !== 'BinaryExpression') return undefined;
-  const left = numericValue(expression.left as Expression);
-  const right = numericValue(expression.right);
-  if (left === undefined || right === undefined) return undefined;
-  if (expression.operator === '+') return left + right;
-  if (expression.operator === '-') return left - right;
-  if (expression.operator === '*') return left * right;
-  if (expression.operator === '/') return left / right;
+const INLINE_HELPERS = new Set([
+  'ply', 'fast', 'slow', 'rev', 'jux', 'iter', 'add', 'sub', 'mul', 'div',
+]);
+
+function numericValue(expr: Expression): number | undefined {
+  if (expr.type === 'Literal' && typeof expr.value === 'number') return expr.value;
+  if (expr.type !== 'BinaryExpression') return undefined;
+  const l = numericValue(expr.left as Expression);
+  const r = numericValue(expr.right);
+  if (l === undefined || r === undefined) return undefined;
+  if (expr.operator === '+') return l + r;
+  if (expr.operator === '-') return l - r;
+  if (expr.operator === '*') return l * r;
+  if (expr.operator === '/') return l / r;
   return undefined;
 }
 
-function isInitHydraCall(statement: ProgramStatement): boolean {
-  if (statement.type !== 'ExpressionStatement') return false;
-  let expr: Expression = statement.expression;
-  if (expr.type === 'AwaitExpression') expr = expr.argument;
-  return (
-    expr.type === 'CallExpression' &&
-    expr.callee.type === 'Identifier' &&
-    expr.callee.name === 'initHydra'
-  );
-}
-
-function rootIdentifierName(expression: Expression): string | null {
-  let current: Expression | null = expression;
-  while (current) {
-    if (current.type === 'Identifier') return current.name;
-    if (current.type === 'CallExpression') {
-      current = current.callee as Expression;
-      continue;
-    }
-    if (
-      current.type === 'MemberExpression' &&
-      current.object.type !== 'Super'
-    ) {
-      current = current.object;
-      continue;
-    }
-    current = null;
+function rootId(expr: Expression): string | null {
+  let cur: Expression | null = expr;
+  while (cur) {
+    if (cur.type === 'Identifier') return cur.name;
+    if (cur.type === 'CallExpression') cur = cur.callee as Expression;
+    else if (cur.type === 'MemberExpression' && cur.object.type !== 'Super') cur = cur.object;
+    else cur = null;
   }
   return null;
 }
 
-function isHydraExpression(expression: Expression): boolean {
+function isInitHydra(stmt: ProgramStatement): boolean {
+  if (stmt.type !== 'ExpressionStatement') return false;
+  const expr = stmt.expression.type === 'AwaitExpression' ? stmt.expression.argument : stmt.expression;
+  return expr.type === 'CallExpression' && expr.callee.type === 'Identifier' && expr.callee.name === 'initHydra';
+}
+
+function isHydraStmt(stmt: ProgramStatement): boolean {
+  if (stmt.type !== 'ExpressionStatement') return false;
+  const expr = stmt.expression;
+  if (expr.type === 'AssignmentExpression' && expr.left.type === 'Identifier' && ['speed', 'bpm'].includes(expr.left.name)) {
+    return true;
+  }
   if (
-    expression.type === 'CallExpression' &&
-    expression.callee.type === 'MemberExpression' &&
-    !expression.callee.computed &&
-    expression.callee.property.type === 'Identifier' &&
-    expression.callee.property.name === 'out'
+    expr.type === 'CallExpression' &&
+    expr.callee.type === 'MemberExpression' &&
+    !expr.callee.computed &&
+    expr.callee.property.type === 'Identifier' &&
+    expr.callee.property.name === 'out'
   ) {
     return true;
   }
-  const root = rootIdentifierName(expression);
-  if (root && HYDRA_ROOTS.has(root)) {
-    if (
-      expression.type === 'CallExpression' &&
-      expression.callee.type === 'Identifier' &&
-      ['render', 'osc', 'noise', 'voronoi', 'shape', 'gradient', 'src', 'solid'].includes(
-        expression.callee.name,
-      )
-    ) {
-      return true;
-    }
-    if (expression.type === 'CallExpression') return true;
-  }
-  return false;
+  const root = rootId(expr);
+  return Boolean(root && HYDRA_ROOTS.has(root) && expr.type === 'CallExpression');
 }
 
-function isHydraStatement(statement: ProgramStatement): boolean {
-  if (statement.type !== 'ExpressionStatement') return false;
-  const expr = statement.expression;
-  if (
-    expr.type === 'AssignmentExpression' &&
-    expr.left.type === 'Identifier' &&
-    ['speed', 'bpm'].includes(expr.left.name)
-  ) {
-    return true;
-  }
-  return isHydraExpression(expr);
-}
-
-function isInlineSignalOrModifier(expression: Expression): boolean {
-  const root = rootIdentifierName(expression);
+function isInlineArg(expr: Expression): boolean {
+  const root = rootId(expr);
   if (root && signals.includes(root)) return true;
-  if (
-    expression.type === 'CallExpression' &&
-    expression.callee.type === 'Identifier' &&
-    ['ply', 'fast', 'slow', 'rev', 'jux', 'iter', 'add', 'sub', 'mul', 'div'].includes(
-      expression.callee.name,
-    )
-  ) {
+  if (expr.type === 'CallExpression' && expr.callee.type === 'Identifier' && INLINE_HELPERS.has(expr.callee.name)) {
     return true;
   }
-  if (
-    expression.type === 'CallExpression' &&
-    expression.callee.type === 'MemberExpression' &&
-    expression.callee.object.type === 'Literal' &&
-    typeof expression.callee.object.value === 'string'
-  ) {
-    return true;
-  }
-  return false;
-}
-
-function extractMetadata(comments: Comment[]): ParsedProgramMetadata {
-  const meta: ParsedProgramMetadata = {};
-  for (const comment of comments) {
-    const text = comment.value.trim();
-    const quotedTitle = /^"([^"]+)"/.exec(text);
-    if (quotedTitle && !meta.title) meta.title = quotedTitle[1].trim();
-    const byMatch = /@by\s+([^\s@]+)/i.exec(text);
-    if (byMatch && !meta.author) meta.author = byMatch[1].trim();
-  }
-  return meta;
-}
-
-function findStackLabel(
-  comments: Comment[],
-  calleeEnd: number,
-  firstArgStart: number,
-): string | undefined {
-  const match = comments.find(
-    (comment) =>
-      comment.start >= calleeEnd && comment.end <= firstArgStart,
+  return (
+    expr.type === 'CallExpression' &&
+    expr.callee.type === 'MemberExpression' &&
+    expr.callee.object.type === 'Literal' &&
+    typeof expr.callee.object.value === 'string'
   );
-  if (!match) return undefined;
-  const cleaned = match.value.trim().replace(/^[-:*#\s]+/, '');
-  return cleaned && cleaned.length <= 32 ? cleaned : undefined;
+}
+
+function parseSampleMapArg(expr: Expression, code: string) {
+  if (expr.type !== 'ObjectExpression') return null;
+  const map: Record<string, string | string[]> = Object.create(null);
+  for (const prop of expr.properties) {
+    if (prop.type !== 'Property' || prop.computed || prop.kind !== 'init') return null;
+    const key =
+      prop.key.type === 'Identifier'
+        ? prop.key.name
+        : prop.key.type === 'Literal'
+          ? String(prop.key.value)
+          : null;
+    const val = expressionValue(prop.value as Expression, code);
+    const valid =
+      typeof val === 'string' ||
+      (Array.isArray(val) && val.every((item) => typeof item === 'string'));
+    if (!key || !valid) return null;
+    map[key] = val as string | string[];
+  }
+  return map;
 }
 
 export function parsePatternProgram(code: string): {
@@ -190,68 +130,61 @@ export function parsePatternProgram(code: string): {
     onComment: comments,
   });
 
-  const metadata = extractMetadata(comments);
+  const metadata: ParsedProgramMetadata = {};
+  for (const c of comments) {
+    const t = c.value.trim();
+    const title = /^"([^"]+)"/.exec(t);
+    if (title && !metadata.title) metadata.title = title[1].trim();
+    const by = /@by\s+([^\s@]+)/i.exec(t);
+    if (by && !metadata.author) metadata.author = by[1].trim();
+  }
 
+  // Handle Strudel `$:` labelled statements by combining into stack(...)
   const labelled = program.body.filter(
-    (statement) =>
-      statement.type === 'LabeledStatement' &&
-      statement.label.name === '$' &&
-      statement.body.type === 'ExpressionStatement',
+    (s) =>
+      s.type === 'LabeledStatement' &&
+      s.label.name === '$' &&
+      s.body.type === 'ExpressionStatement',
   );
   if (labelled.length) {
-    const setup = program.body
-      .filter((statement) => !labelled.includes(statement))
-      .map((statement) => code.slice(statement.start, statement.end))
+    const setupText = program.body
+      .filter((s) => !labelled.includes(s))
+      .map((s) => code.slice(s.start, s.end))
       .join('\n');
-    const patterns = labelled.map((statement) => {
-      if (
-        statement.type !== 'LabeledStatement' ||
-        statement.body.type !== 'ExpressionStatement'
-      )
-        return '';
-      return code.slice(
-        statement.body.expression.start,
-        statement.body.expression.end,
-      );
-    });
-    const parsed = parsePatternProgram(
-      `${setup}\nstack(${patterns.join(', ')})`,
+    const patterns = labelled.map((s) =>
+      s.type === 'LabeledStatement' && s.body.type === 'ExpressionStatement'
+        ? code.slice(s.body.expression.start, s.body.expression.end)
+        : '',
     );
+    const parsed = parsePatternProgram(`${setupText}\nstack(${patterns.join(', ')})`);
     return { ...parsed, metadata: { ...metadata, ...parsed.metadata } };
   }
 
   let cps: number | undefined;
   let hasHydraInit = false;
   const hydraLines: string[] = [];
-  const samples: {
-    source?: string;
-    sampleMap?: Record<string, string | string[]>;
-  }[] = [];
-  const remainingStatements: ProgramStatement[] = [];
+  const samples: { source?: string; sampleMap?: Record<string, string | string[]> }[] = [];
+  const remaining: ProgramStatement[] = [];
 
-  for (const statement of program.body) {
-    if (isInitHydraCall(statement)) {
+  for (const stmt of program.body) {
+    if (isInitHydra(stmt)) {
       hasHydraInit = true;
       continue;
     }
-    if (isHydraStatement(statement)) {
-      hydraLines.push(code.slice(statement.start, statement.end));
+    if (isHydraStmt(stmt)) {
+      hydraLines.push(code.slice(stmt.start, stmt.end));
       continue;
     }
     const call =
-      statement.type === 'ExpressionStatement' &&
-      statement.expression.type === 'CallExpression'
-        ? statement.expression
+      stmt.type === 'ExpressionStatement' && stmt.expression.type === 'CallExpression'
+        ? stmt.expression
         : null;
-    if (call?.callee.type === 'Identifier' && call.arguments.length === 1) {
+    if (call?.callee.type === 'Identifier' && call.arguments.length === 1 && call.arguments[0].type !== 'SpreadElement') {
       const arg = call.arguments[0];
-      if (
-        ['setcps', 'setcpm'].includes(call.callee.name) &&
-        arg.type !== 'SpreadElement'
-      ) {
-        const value = numericValue(arg);
-        if (value !== undefined && Number.isFinite(value) && value > 0) {
-          cps = call.callee.name === 'setcpm' ? value / 60 : value;
+      if (['setcps', 'setcpm'].includes(call.callee.name)) {
+        const val = numericValue(arg);
+        if (val !== undefined && Number.isFinite(val) && val > 0) {
+          cps = call.callee.name === 'setcpm' ? val / 60 : val;
           continue;
         }
       }
@@ -260,47 +193,14 @@ export function parsePatternProgram(code: string): {
           samples.push({ source: arg.value });
           continue;
         }
-        if (arg.type === 'ObjectExpression') {
-          const sampleMap: Record<string, string | string[]> =
-            Object.create(null);
-          let valid = true;
-          for (const property of arg.properties) {
-            if (
-              property.type !== 'Property' ||
-              property.computed ||
-              property.kind !== 'init'
-            ) {
-              valid = false;
-              break;
-            }
-            const key =
-              property.key.type === 'Identifier'
-                ? property.key.name
-                : property.key.type === 'Literal'
-                  ? String(property.key.value)
-                  : null;
-            const value = expressionValue(property.value as Expression, code);
-            if (
-              !key ||
-              !(
-                typeof value === 'string' ||
-                (Array.isArray(value) &&
-                  value.every((item) => typeof item === 'string'))
-              )
-            ) {
-              valid = false;
-              break;
-            }
-            sampleMap[key] = value as string | string[];
-          }
-          if (valid) {
-            samples.push({ sampleMap });
-            continue;
-          }
+        const sampleMap = parseSampleMapArg(arg, code);
+        if (sampleMap) {
+          samples.push({ sampleMap });
+          continue;
         }
       }
     }
-    remainingStatements.push(statement);
+    remaining.push(stmt);
   }
 
   const hydra =
@@ -310,17 +210,10 @@ export function parsePatternProgram(code: string): {
         ? 'osc(10, 0.1, 0.8).out()'
         : undefined;
 
-  const last = remainingStatements.pop();
+  const last = remaining.pop();
   if (!last) {
     if (hydra || samples.length > 0) {
-      return {
-        pattern: null,
-        setup: '',
-        samples,
-        cps,
-        hydra,
-        metadata,
-      };
+      return { pattern: null, setup: '', samples, cps, hydra, metadata };
     }
     throw new Error('End the code with the pattern you want to convert.');
   }
@@ -328,44 +221,32 @@ export function parsePatternProgram(code: string): {
     throw new Error('End the code with the pattern you want to convert.');
   }
 
-  const setup = remainingStatements
-    .map((statement) => code.slice(statement.start, statement.end))
-    .join('\n');
+  const setup = remaining.map((s) => code.slice(s.start, s.end)).join('\n');
 
-  function visit(expression: Expression): PatternPart {
-    if (expression.type === 'CallExpression' && !expression.optional) {
-      const callee = expression.callee;
-      if (expression.arguments.some((arg) => arg.type === 'SpreadElement'))
-        return {
-          expression: code.slice(expression.start, expression.end),
-          inputs: [],
-        };
-      const args = expression.arguments as Expression[];
-      if (
-        callee.type === 'Identifier' &&
-        callee.name === 'stack' &&
-        args.length
-      ) {
-        const label = findStackLabel(comments, callee.end, args[0].start);
+  function visit(expr: Expression): PatternPart {
+    if (expr.type === 'CallExpression' && !expr.optional && !expr.arguments.some((a) => a.type === 'SpreadElement')) {
+      const args = expr.arguments as Expression[];
+      const callee = expr.callee;
+
+      if (callee.type === 'Identifier' && callee.name === 'stack' && args.length) {
+        const comment = comments.find((c) => c.start >= callee.end && c.end <= args[0].start);
+        const label = comment?.value.trim().replace(/^[-:*#\s]+/, '');
         return {
           call: { name: 'stack', args: [] },
-          label,
+          ...(label && label.length <= 32 ? { label } : {}),
           inputs: args.map(visit),
         };
       }
-      const rawStrings = args.flatMap((arg, index) =>
-        arg.type === 'Literal' &&
-        typeof arg.value === 'string' &&
-        code[arg.start] === "'"
-          ? [index]
-          : [],
+
+      const rawStrings = args.flatMap((a, i) =>
+        a.type === 'Literal' && typeof a.value === 'string' && code[a.start] === "'" ? [i] : [],
       );
-      const values = args.map((arg) => expressionValue(arg, code));
-      if (callee.type === 'Identifier')
-        return {
-          call: { name: callee.name, args: values, rawStrings },
-          inputs: [],
-        };
+      const values = args.map((a) => expressionValue(a, code));
+
+      if (callee.type === 'Identifier') {
+        return { call: { name: callee.name, args: values, rawStrings }, inputs: [] };
+      }
+
       if (
         callee.type === 'MemberExpression' &&
         !callee.computed &&
@@ -373,11 +254,9 @@ export function parsePatternProgram(code: string): {
         callee.property.type === 'Identifier' &&
         callee.object.type !== 'Super'
       ) {
-        if (callee.property.name === 'stack')
-          return {
-            call: { name: 'stack', args: [] },
-            inputs: [visit(callee.object), ...args.map(visit)],
-          };
+        if (callee.property.name === 'stack') {
+          return { call: { name: 'stack', args: [] }, inputs: [visit(callee.object), ...args.map(visit)] };
+        }
         let receiver = callee.object;
         let name = callee.property.name;
         while (
@@ -391,12 +270,9 @@ export function parsePatternProgram(code: string): {
           receiver = receiver.object;
         }
         const bindings: Record<number, PatternPart> = {};
-        args.forEach((arg, index) => {
-          if (
-            arg.type === 'CallExpression' &&
-            !isInlineSignalOrModifier(arg)
-          ) {
-            bindings[index] = visit(arg);
+        args.forEach((arg, idx) => {
+          if (arg.type === 'CallExpression' && !isInlineArg(arg)) {
+            bindings[idx] = visit(arg);
           }
         });
         return {
@@ -406,18 +282,8 @@ export function parsePatternProgram(code: string): {
         };
       }
     }
-    return {
-      expression: code.slice(expression.start, expression.end),
-      inputs: [],
-    };
+    return { expression: code.slice(expr.start, expr.end), inputs: [] };
   }
 
-  return {
-    pattern: visit(last.expression),
-    setup,
-    samples,
-    cps,
-    hydra,
-    metadata,
-  };
+  return { pattern: visit(last.expression), setup, samples, cps, hydra, metadata };
 }

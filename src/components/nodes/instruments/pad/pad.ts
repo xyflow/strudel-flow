@@ -1,14 +1,10 @@
-import type { CellState } from '../../shared/modifiers';
+import type { CellState, StepGroupMode } from './modifiers';
 
-export type PadMode = 'arp' | 'chord' | 'alt';
+export type PadMode = StepGroupMode;
 
 export type PadData = {
   steps?: number;
   mode?: PadMode;
-  cycleRate?: string;
-  octave?: number;
-  selectedKey?: string;
-  selectedScaleType?: string;
   grid?: boolean[][];
   columnModifiers?: Record<number, CellState>;
   columnModes?: Record<number, PadMode>;
@@ -16,21 +12,22 @@ export type PadData = {
 
 export const NOTES = ['0', '1', '2', '3', '4', '5', '6', '7'];
 
-function applyColumnModifier(pattern: string, modifier: CellState): string {
-  return modifier.type === 'modifier' ? `${pattern}${modifier.value}` : pattern;
-}
-
 export const DEFAULTS = {
-  steps: 5,
+  steps: 8,
   mode: 'arp' as PadMode,
-  cycleRate: '',
-  octave: 3,
-  selectedKey: 'C',
-  selectedScaleType: 'major',
 } as const;
 
 export const createDefaultGrid = (): boolean[][] =>
   Array.from({ length: 16 }, () => Array(8).fill(false));
+
+function applyModifier(pattern: string, modifier?: CellState): string {
+  if (modifier && modifier.type === 'modifier') {
+    return modifier.value === 'rarely'
+      ? `rarely(${pattern})`
+      : `${pattern}${modifier.value}`;
+  }
+  return pattern;
+}
 
 function formatGroup(notes: string[], mode: PadMode): string {
   if (notes.length === 1) return notes[0];
@@ -54,13 +51,7 @@ export function generatePattern(data: PadData, strudelString: string) {
 
     const stepMode = columnModes[stepIdx] ?? defaultMode;
     const stepPattern = formatGroup(individualNotes, stepMode);
-
-    const columnModifier = columnModifiers[stepIdx];
-    if (columnModifier && columnModifier.type !== 'off') {
-      return applyColumnModifier(stepPattern, columnModifier);
-    }
-
-    return stepPattern;
+    return applyModifier(stepPattern, columnModifiers[stepIdx]);
   };
 
   const steps = data.steps || DEFAULTS.steps;
@@ -68,18 +59,13 @@ export function generatePattern(data: PadData, strudelString: string) {
     const step = generateStepPattern(row, stepIdx);
     return step === '' ? '~' : step;
   });
-  let pattern = stepPatternsWithEmpty.join(' ');
+  const pattern = stepPatternsWithEmpty.join(' ');
 
   if (!pattern || !pattern.trim() || /^[~\s]*$/.test(pattern.trim())) {
     return strudelString;
   }
-  if (data.cycleRate) {
-    pattern = `[${pattern}]${data.cycleRate}`;
-  }
-  const octavePart = data.octave ? data.octave : '';
-  const scale = `${data.selectedKey || DEFAULTS.selectedKey}${octavePart}:${data.selectedScaleType || DEFAULTS.selectedScaleType}`;
 
   return strudelString
-    ? `${strudelString}.n(${JSON.stringify(pattern)}).scale(${JSON.stringify(scale)})`
-    : `n(${JSON.stringify(pattern)}).scale(${JSON.stringify(scale)})`;
+    ? `${strudelString}.n(${JSON.stringify(pattern)})`
+    : `n(${JSON.stringify(pattern)})`;
 }

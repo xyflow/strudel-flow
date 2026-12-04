@@ -1,14 +1,17 @@
+import { parseChordProgressionSections } from '@/components/nodes/instruments/chord/chord';
 import {
-  parseChordProgressionSections,
-} from '@/components/nodes/instruments/chord/chord';
+  parseScaleString,
+  type ScaleData,
+} from '@/components/nodes/instruments/scale/scale';
 import { hydraCodeToNodes } from './hydra-to-nodes';
 import {
+  isExpressionValue,
   serializeCalls,
   signals,
-  isExpressionValue,
   type StrudelCall,
 } from './strudel-calls';
-import { expressionControls, numericPatternControls } from './expression-controls';
+import { expressionControls } from './expression-controls';
+import { hasMiniSyntax, parseMiniNotation } from './mini-notation';
 import { sortNodesParentsFirst } from './graph-utils';
 import { nanoid } from 'nanoid';
 import type { Edge } from '@xyflow/react';
@@ -19,7 +22,7 @@ import {
   type PatternPart,
 } from './parse-pattern-program';
 
-type BuiltSubtree = {
+type Built = {
   nodes: AppNode[];
   edges: Edge[];
   sinkId: string;
@@ -29,146 +32,87 @@ type BuiltSubtree = {
 
 const H_GAP = 48;
 const V_GAP = 24;
-const GROUP_PAD_X = 24;
-const GROUP_PAD_TOP = 52;
-const GROUP_PAD_BOTTOM = 24;
+const PAD_X = 24;
+const PAD_TOP = 52;
+const PAD_BOTTOM = 24;
 
-const NATIVE_SCALAR_EFFECTS = new Set([
-  'gain',
-  'room',
-  'lpf',
-  'lpq',
-  'hpf',
-  'hpq',
-  'lpa',
-  'lpenv',
-  'phaser',
-  'delay',
-  'reverb',
-  'vib',
-  'shape',
-  'crush',
-  'distort',
-  'pan',
-  'speed',
-  'fm',
-  'fmh',
-  'clip',
-  'attack',
-  'decay',
-  'sustain',
-  'release',
-  'slow',
-  'fast',
-  'offset',
-  'segment',
-  'size',
-]);
+function isSoundCall(part: PatternPart): string | undefined {
+  const c = part.call;
+  return c &&
+    ['s', 'sound'].includes(c.name) &&
+    c.args.length === 1 &&
+    typeof c.args[0] === 'string' &&
+    (!part.arguments || Object.keys(part.arguments).length === 0)
+    ? c.args[0]
+    : undefined;
+}
 
-function isNativeEffectCall(part: PatternPart): boolean {
-  if (!part.call || part.inputs.length !== 1) return false;
+function isChordCall(part: PatternPart) {
+  const c = part.call;
+  return part.inputs.length === 0 &&
+    c?.name === 'note' &&
+    c.args.length === 1 &&
+    typeof c.args[0] === 'string'
+    ? parseChordProgressionSections(c.args[0])
+    : null;
+}
+
+function isScaleCall(part: PatternPart): ScaleData | null {
+  const c = part.call;
+  if (
+    !c ||
+    c.name !== 'scale' ||
+    c.args.length !== 1 ||
+    typeof c.args[0] !== 'string' ||
+    (part.arguments && Object.keys(part.arguments).length > 0)
+  ) {
+    return null;
+  }
+  return parseScaleString(c.args[0]);
+}
+
+/** True when CallControls can render this call visually (knobs, mini-notation, bank, note, signal). */
+function hasVisualControl(part: PatternPart): boolean {
+  const c = part.call;
+  if (!c || part.inputs.length !== 1 || c.args.length !== 1) return false;
   if (part.arguments && Object.keys(part.arguments).length > 0) return false;
-  const { name, args } = part.call;
-
-  if (name === 'bank') {
-    return (
-      args.length === 1 &&
-      typeof args[0] === 'string' &&
-      /^[\w-]+$/.test(args[0])
-    );
-  }
-  if (name === 'anchor') {
-    return (
-      args.length === 1 &&
-      typeof args[0] === 'string' &&
-      /^[a-gA-G][#b]?-?\d$/.test(args[0])
-    );
-  }
-  if (name === 'mask') {
-    if (args.length !== 1 || typeof args[0] !== 'string') return false;
-    const controls = numericPatternControls(args[0], 'mask');
-    return (
-      controls.length > 0 &&
-      controls.every(
-        (c) =>
-          c.kind === 'number' &&
-          (c.name === 'patternTiming' || c.value === 0 || c.value === 1),
-      )
-    );
-  }
-  if (!NATIVE_SCALAR_EFFECTS.has(name) || args.length !== 1) return false;
-  const arg = args[0];
-  if (typeof arg === 'number') return true;
-  if (isExpressionValue(arg)) {
-    return expressionControls(arg.expression, name).length > 0;
-  }
+  const arg = c.args[0];
+  if (typeof arg === 'number' || typeof arg === 'boolean') return true;
   if (typeof arg === 'string') {
-    return numericPatternControls(arg, name).length > 0;
+    if (c.name === 'bank' && /^[\w-]+$/.test(arg)) return true;
+    if (['anchor', 'note'].includes(c.name) && /^[a-gA-G][#b]?-?\d$/.test(arg)) return true;
+    return hasMiniSyntax(arg) && parseMiniNotation(arg) !== null;
+  }
+  if (isExpressionValue(arg)) {
+    return expressionControls(arg.expression, c.name).length > 0;
   }
   return false;
 }
 
-function isSimpleMergeableEffect(part: PatternPart): boolean {
-  if (!isNativeEffectCall(part) || !part.call) return false;
-  if (['bank', 'mask', 'anchor'].includes(part.call.name)) return false;
-  return typeof part.call.args[0] === 'number';
+function isScalarKnobCall(part: PatternPart): boolean {
+  return (
+    hasVisualControl(part) &&
+    Boolean(part.call) &&
+    typeof part.call!.args[0] === 'number'
+  );
 }
 
-function isSoundCall(part: PatternPart): string | undefined {
-  const call = part.call;
-  if (
-    call &&
-    ['s', 'sound'].includes(call.name) &&
-    call.args.length === 1 &&
-    typeof call.args[0] === 'string' &&
-    (!part.arguments || Object.keys(part.arguments).length === 0)
-  ) {
-    return call.args[0];
-  }
-  return undefined;
-}
-
-function isChordSectionsCall(part: PatternPart) {
-  const call = part.call;
-  if (
-    part.inputs.length === 0 &&
-    call &&
-    call.name === 'note' &&
-    call.args.length === 1 &&
-    typeof call.args[0] === 'string'
-  ) {
-    return parseChordProgressionSections(call.args[0]);
-  }
-  return null;
-}
-
-function isCodeFallbackPart(part: PatternPart): boolean {
+function isCodeFallback(part: PatternPart): boolean {
   if (part.call?.name === 'stack' && part.inputs.length > 0) return false;
-  if (part.expression !== undefined) {
-    return !signals.includes(part.expression);
-  }
+  if (part.expression !== undefined) return !signals.includes(part.expression);
   if (isSoundCall(part) !== undefined) return false;
-  if (isChordSectionsCall(part) !== null) return false;
-  if (isNativeEffectCall(part)) return false;
-  return true;
+  if (isChordCall(part) !== null) return false;
+  if (isScaleCall(part) !== null) return false;
+  return !hasVisualControl(part);
 }
 
-function partToCodeFragment(part: PatternPart): string {
-  if (part.expression !== undefined) return part.expression;
-  if (part.call) return serializeCalls([part.call]);
-  return '';
-}
-
-function estimateNodeSize(
-  type: string,
-  data: Record<string, unknown>,
-): { width: number; height: number } {
+function estimateSize(type: string, data: Record<string, unknown>) {
   if (type === 'chord-node') {
     const bars = Array.isArray(data.chordBars) ? data.chordBars.length : 4;
-    const rows = Math.ceil(Math.min(16, bars + 1) / 4);
-    return { width: 296, height: Math.max(210, rows * 56 + 140) };
+    return { width: 312, height: Math.max(296, Math.ceil((bars + 1) / 4) * 44 + 250) };
   }
-  if (type === 'synth-select-node') return { width: 248, height: 146 };
+  if (type === 'scale-node') return { width: 256, height: 184 };
+  if (type === 'synth-select-node') return { width: 248, height: 184 };
   if (type === 'samples-node') return { width: 280, height: 112 };
   if (type === 'hydra-node') return { width: 320, height: 240 };
   if (type === 'expression-node') {
@@ -176,34 +120,20 @@ function estimateNodeSize(
     const lines = Math.min(6, Math.max(2, Math.ceil(text.length / 32), text.split('\n').length));
     return { width: 280, height: Math.max(122, lines * 22 + 80) };
   }
-
   const calls = Array.isArray(data.calls) ? (data.calls as StrudelCall[]) : [];
-  if (calls.length === 1 && calls[0].name === 'mask') {
-    return { width: 264, height: 148 };
-  }
-  if (calls.length === 1 && calls[0].name === 'bank') {
-    return { width: 236, height: 122 };
-  }
-  const totalArgs = calls.reduce(
-    (sum, call) => sum + Math.max(1, call.args.length),
-    0,
+  const hasKnobs = calls.some((c) =>
+    c.args.some((a) => typeof a === 'number' || isExpressionValue(a)),
   );
-  const cols = Math.min(3, Math.max(1, totalArgs));
-  const rows = Math.ceil(totalArgs / 3);
+  const cols = Math.min(3, Math.max(1, calls.length));
   return {
     width: Math.max(236, cols * 102 + 48),
-    height: Math.max(168, rows * 136 + 64),
+    height: hasKnobs ? 172 : 136,
   };
 }
 
-function shiftRootNodes(nodes: AppNode[], dx: number, dy: number): AppNode[] {
-  return nodes.map((item) =>
-    item.parentId
-      ? item
-      : {
-          ...item,
-          position: { x: item.position.x + dx, y: item.position.y + dy },
-        },
+function shiftRoots(nodes: AppNode[], dx: number, dy: number): AppNode[] {
+  return nodes.map((n) =>
+    n.parentId ? n : { ...n, position: { x: n.position.x + dx, y: n.position.y + dy } },
   );
 }
 
@@ -219,470 +149,267 @@ export function codeToNodes(
   nodes: AppNode[];
   edges: Edge[];
 } {
-  if (edges.some((edge) => edge.target === node.id))
+  if (edges.some((e) => e.target === node.id))
     throw new Error('Cannot replace a node with an input.');
+
   const { pattern, setup, samples, cps, hydra, metadata } =
     parsePatternProgram(code);
 
-  const others = nodes.filter((item) => item.id !== node.id);
+  const others = nodes.filter((n) => n.id !== node.id);
   const originX = node.position.x;
   const originY = others.length
-    ? Math.max(
-        node.position.y,
-        ...others.map(
-          (item) => item.position.y + (item.measured?.height ?? 200) + 48,
-        ),
-      )
+    ? Math.max(node.position.y, ...others.map((n) => n.position.y + (n.measured?.height ?? 200) + 48))
     : node.position.y;
   const state = node.data.state ?? 'running';
-  let usedInitialId = false;
-  const nextId = () => {
-    if (!usedInitialId) {
-      usedInitialId = true;
-      return node.id;
-    }
-    return nanoid();
-  };
 
-  function makeEdge(
-    source: string,
-    target: string,
-    targetHandle?: string,
-  ): Edge {
+  let usedFirst = false;
+  const nextId = () => (usedFirst ? nanoid() : ((usedFirst = true), node.id));
+  const makeEdge = (source: string, target: string, targetHandle?: string): Edge => ({
+    id: nanoid(),
+    source,
+    target,
+    type: 'default',
+    ...(targetHandle ? { targetHandle } : {}),
+  });
+
+  function attachUpstreams(
+    id: string,
+    type: string,
+    data: Record<string, unknown>,
+    upstreams: { subtree: Built; handle?: string }[],
+  ): Built {
+    const size = estimateSize(type, data);
+    if (upstreams.length === 0) {
+      return {
+        nodes: [{ id, type, position: { x: 0, y: 0 }, data }],
+        edges: [],
+        sinkId: id,
+        width: size.width,
+        height: size.height,
+      };
+    }
+    let leftW = 0;
+    let leftH = 0;
+    const placed: AppNode[] = [];
+    const newEdges: Edge[] = [];
+    upstreams.forEach(({ subtree, handle }, i) => {
+      placed.push(...shiftRoots(subtree.nodes, 0, leftH));
+      newEdges.push(...subtree.edges, makeEdge(subtree.sinkId, id, handle));
+      leftW = Math.max(leftW, subtree.width);
+      leftH += subtree.height + (i < upstreams.length - 1 ? V_GAP : 0);
+    });
+    const height = Math.max(leftH, size.height);
     return {
-      id: nanoid(),
-      source,
-      target,
-      type: 'default',
-      ...(targetHandle ? { targetHandle } : {}),
+      nodes: [...placed, { id, type, position: { x: leftW + H_GAP, y: Math.round((height - size.height) / 2) }, data }],
+      edges: newEdges,
+      sinkId: id,
+      width: leftW + H_GAP + size.width,
+      height,
     };
   }
 
-  function buildSubtree(
-    part: PatternPart,
-    argumentBranch = false,
-  ): BuiltSubtree {
-    // 1. Stack group -> real React Flow Sub-Flow parent node
+  function build(part: PatternPart, argumentBranch = false): Built {
+    // 1. stack(...) -> Sub-Flow Stack frame
     if (part.call?.name === 'stack' && part.inputs.length > 0) {
-      if (part.inputs.length === 1) {
-        return buildSubtree(part.inputs[0], argumentBranch);
-      }
+      if (part.inputs.length === 1) return build(part.inputs[0], argumentBranch);
       const groupId = nextId();
-      const children = part.inputs.map((input) =>
-        buildSubtree(input, argumentBranch),
-      );
-      let cursorY = GROUP_PAD_TOP;
-      let maxChildWidth = 0;
+      const children = part.inputs.map((inp) => build(inp, argumentBranch));
+      let y = PAD_TOP;
+      let maxW = 0;
       const childNodes: AppNode[] = [];
       const childEdges: Edge[] = [];
-
       for (const child of children) {
-        maxChildWidth = Math.max(maxChildWidth, child.width);
+        maxW = Math.max(maxW, child.width);
         for (const item of child.nodes) {
-          if (!item.parentId) {
-            childNodes.push({
-              ...item,
-              parentId: groupId,
-              position: {
-                x: item.position.x + GROUP_PAD_X,
-                y: item.position.y + cursorY,
-              },
-            });
-          } else {
-            childNodes.push(item);
-          }
+          childNodes.push(
+            item.parentId
+              ? item
+              : { ...item, parentId: groupId, position: { x: item.position.x + PAD_X, y: item.position.y + y } },
+          );
         }
         childEdges.push(...child.edges);
-        cursorY += child.height + V_GAP;
+        y += child.height + V_GAP;
       }
-
-      const width = Math.max(320, maxChildWidth + GROUP_PAD_X * 2);
-      const height = Math.max(200, cursorY - V_GAP + GROUP_PAD_BOTTOM);
-      const groupNode: AppNode = {
+      const width = Math.max(320, maxW + PAD_X * 2);
+      const height = Math.max(200, y - V_GAP + PAD_BOTTOM);
+      const group: AppNode = {
         id: groupId,
         type: 'stack-group-node',
         position: { x: 0, y: 0 },
         style: { width, height },
-        data: {
-          title: part.label || 'Stack',
-          icon: 'Layers',
-          state,
-        },
+        data: { title: part.label || 'Stack', icon: 'Layers', state },
       };
-
-      return {
-        nodes: [groupNode, ...childNodes],
-        edges: childEdges,
-        sinkId: groupId,
-        width,
-        height,
-      };
+      return { nodes: [group, ...childNodes], edges: childEdges, sinkId: groupId, width, height };
     }
 
-    // 2. Pitched chord progression -> series of chained Chord nodes
-    const chordSections = isChordSectionsCall(part);
-    if (chordSections) {
+    // 2. Pitched chord progression -> sequential Chord nodes
+    const sections = isChordCall(part);
+    if (sections) {
       const builtNodes: AppNode[] = [];
       const builtEdges: Edge[] = [];
-      let cursorX = 0;
-      let maxHeight = 0;
-      let prevId: string | null = null;
-
-      chordSections.forEach((bars, index) => {
+      let x = 0;
+      let maxH = 0;
+      let prevId = '';
+      sections.forEach((bars, i) => {
         const id = nextId();
-        const title =
-          chordSections.length > 1 ? `Chords ${index + 1}` : 'Chords';
-        const data = {
-          title,
-          chordBars: bars,
-          state,
-        };
-        const size = estimateNodeSize('chord-node', data);
-        builtNodes.push({
-          id,
-          type: 'chord-node',
-          position: { x: cursorX, y: 0 },
-          data,
-        });
+        const data = { title: sections.length > 1 ? `Chords ${i + 1}` : 'Chords', chordBars: bars, state };
+        const size = estimateSize('chord-node', data);
+        builtNodes.push({ id, type: 'chord-node', position: { x, y: 0 }, data });
         if (prevId) builtEdges.push(makeEdge(prevId, id));
         prevId = id;
-        cursorX += size.width + H_GAP;
-        maxHeight = Math.max(maxHeight, size.height);
+        x += size.width + H_GAP;
+        maxH = Math.max(maxH, size.height);
       });
-
-      return {
-        nodes: builtNodes,
-        edges: builtEdges,
-        sinkId: prevId!,
-        width: cursorX - H_GAP,
-        height: maxHeight,
-      };
+      return { nodes: builtNodes, edges: builtEdges, sinkId: prevId, width: x - H_GAP, height: maxH };
     }
 
-    // 3. Fallback Code node (coalesce consecutive unknown/code calls cleanly into one Code node)
-    if (isCodeFallbackPart(part)) {
-      const fragments: string[] = [];
-      let upstreamInputs = part.inputs;
-      let current: PatternPart = part;
-      let isChained = false;
-
-      // Walk backward through consecutive code-fallback chained calls (with no external argument subgraphs)
-      while (
-        isCodeFallbackPart(current) &&
-        (!current.arguments || Object.keys(current.arguments).length === 0)
-      ) {
-        const frag = partToCodeFragment(current);
-        if (frag) fragments.unshift(frag);
-        upstreamInputs = current.inputs;
-        if (current.inputs.length !== 1) {
-          isChained = false;
-          break;
-        }
-        const prev = current.inputs[0];
-        // Never absorb __flow_input__ sentinel used for fragment paste
-        if (prev.expression === '__flow_input__') {
-          isChained = true;
-          break;
-        }
-        if (!isCodeFallbackPart(prev)) {
-          isChained = true;
-          break;
-        }
-        current = prev;
-      }
-
-      const expression = isChained
-        ? `.${fragments.join('.')}`
-        : fragments.join('.');
-
-      const id = nextId();
-      const data = {
-        title: 'Code',
-        expression,
-        state,
-        argumentBranch,
-      };
-      const selfSize = estimateNodeSize('expression-node', data);
-
-      if (upstreamInputs.length === 0) {
-        return {
-          nodes: [{ id, type: 'expression-node', position: { x: 0, y: 0 }, data }],
-          edges: [],
-          sinkId: id,
-          width: selfSize.width,
-          height: selfSize.height,
-        };
-      }
-
-      const inputSubtrees = upstreamInputs.map((input) =>
-        buildSubtree(input, argumentBranch),
+    // 2b. Scale call -> Scale node
+    const scaleData = isScaleCall(part);
+    if (scaleData) {
+      return attachUpstreams(
+        nextId(),
+        'scale-node',
+        { title: 'Scale', ...scaleData, state, argumentBranch },
+        part.inputs.map((inp) => ({ subtree: build(inp, argumentBranch) })),
       );
-      let leftHeight = 0;
-      let leftWidth = 0;
-      const positionedNodes: AppNode[] = [];
-      const collectedEdges: Edge[] = [];
-      for (let i = 0; i < inputSubtrees.length; i++) {
-        const subtree = inputSubtrees[i];
-        positionedNodes.push(...shiftRootNodes(subtree.nodes, 0, leftHeight));
-        collectedEdges.push(...subtree.edges);
-        collectedEdges.push(makeEdge(subtree.sinkId, id));
-        leftWidth = Math.max(leftWidth, subtree.width);
-        leftHeight += subtree.height + (i < inputSubtrees.length - 1 ? V_GAP : 0);
-      }
-      const totalHeight = Math.max(leftHeight, selfSize.height);
-      const selfY = Math.round((totalHeight - selfSize.height) / 2);
-      return {
-        nodes: [
-          ...positionedNodes,
-          {
-            id,
-            type: 'expression-node',
-            position: { x: leftWidth + H_GAP, y: selfY },
-            data,
-          },
-        ],
-        edges: collectedEdges,
-        sinkId: id,
-        width: leftWidth + H_GAP + selfSize.width,
-        height: totalHeight,
-      };
     }
 
-    // 4. Coalesce consecutive simple numeric effect calls into one compact node
-    const mergedCalls: StrudelCall[] = [];
+    // 3. Code fallback (coalesce consecutive non-visual calls into one clean Code node)
+    if (isCodeFallback(part)) {
+      const frags: string[] = [];
+      let cur = part;
+      let upstreams = part.inputs;
+      let chained = false;
+      while (isCodeFallback(cur) && (!cur.arguments || Object.keys(cur.arguments).length === 0)) {
+        const frag = cur.expression ?? (cur.call ? serializeCalls([cur.call]) : '');
+        if (frag) frags.unshift(frag);
+        upstreams = cur.inputs;
+        if (cur.inputs.length !== 1) {
+          chained = false;
+          break;
+        }
+        const prev = cur.inputs[0];
+        if (prev.expression === '__flow_input__' || !isCodeFallback(prev)) {
+          chained = true;
+          break;
+        }
+        cur = prev;
+      }
+      const expression = chained ? `.${frags.join('.')}` : frags.join('.');
+      return attachUpstreams(
+        nextId(),
+        'expression-node',
+        { title: 'Code', expression, state, argumentBranch },
+        upstreams.map((inp) => ({ subtree: build(inp, argumentBranch) })),
+      );
+    }
+
+    // 4. Merge up to 3 consecutive scalar knob calls (e.g. lpf · lpa · lpenv)
+    const merged: StrudelCall[] = [];
     let upstreamInputs = part.inputs;
-    if (isSimpleMergeableEffect(part) && part.call) {
-      let current: PatternPart = part;
-      while (
-        isSimpleMergeableEffect(current) &&
-        mergedCalls.length < 3 &&
-        current.call
-      ) {
-        mergedCalls.unshift(current.call);
-        upstreamInputs = current.inputs;
-        const prev = current.inputs[0];
-        if (!prev || !isSimpleMergeableEffect(prev)) break;
-        current = prev;
+    if (isScalarKnobCall(part) && part.call) {
+      let cur = part;
+      while (isScalarKnobCall(cur) && merged.length < 3 && cur.call) {
+        merged.unshift(cur.call);
+        upstreamInputs = cur.inputs;
+        const prev = cur.inputs[0];
+        if (!prev || !isScalarKnobCall(prev)) break;
+        cur = prev;
       }
     }
 
-    const effectivePart =
-      mergedCalls.length > 1
-        ? {
-            call: mergedCalls[0],
-            inputs: upstreamInputs,
-            arguments: undefined,
-          }
-        : part;
-    const callsForNode =
-      mergedCalls.length > 1
-        ? mergedCalls
-        : effectivePart.call
-          ? [effectivePart.call]
-          : undefined;
-
-    const inputSubtrees = effectivePart.inputs.map((input) =>
-      buildSubtree(input, argumentBranch),
-    );
-    const argEntries = Object.entries(effectivePart.arguments ?? {}).map(
-      ([argument, value]) => ({
-        argument: Number(argument),
-        subtree: buildSubtree(value, true),
-      }),
-    );
-
-    const id = nextId();
-    const call = callsForNode?.length === 1 ? callsForNode[0] : undefined;
-    const signal =
-      effectivePart.expression && signals.includes(effectivePart.expression)
-        ? effectivePart.expression
-        : undefined;
-    const sound = isSoundCall(effectivePart);
-    const type =
-      signal || sound !== undefined ? 'synth-select-node' : 'effect-call-node';
-
+    const calls = merged.length > 1 ? merged : part.call ? [part.call] : undefined;
+    const singleCall = calls?.length === 1 ? calls[0] : undefined;
+    const signal = part.expression && signals.includes(part.expression) ? part.expression : undefined;
+    const sound = merged.length <= 1 ? isSoundCall(part) : undefined;
+    const type = signal || sound !== undefined ? 'synth-select-node' : 'effect-call-node';
     const title =
       signal || sound !== undefined
         ? 'Sound'
-        : callsForNode && callsForNode.length > 1
-          ? callsForNode.map((c) => c.name).join(' · ')
-          : (call?.name ?? effectivePart.expression ?? 'Node');
+        : calls && calls.length > 1
+          ? calls.map((c) => c.name).join(' · ')
+          : (singleCall?.name ?? part.expression ?? 'Node');
+
+    const argEntries = Object.entries(merged.length > 1 ? {} : (part.arguments ?? {})).map(
+      ([idx, val]) => ({ idx: Number(idx), subtree: build(val, true) }),
+    );
 
     const data: Record<string, unknown> = {
       title,
       ...(signal ? { signal } : {}),
-      ...(sound !== undefined
-        ? {
-            sound,
-            soundCall: call?.name,
-            rawSound: call?.rawStrings?.includes(0),
-          }
-        : {}),
-      argumentSlots: argEntries.map((entry) => entry.argument),
+      ...(sound !== undefined ? { sound, soundCall: singleCall?.name, rawSound: singleCall?.rawStrings?.includes(0) } : {}),
+      argumentSlots: argEntries.map((a) => a.idx),
       state,
       argumentBranch,
-      ...(callsForNode
-        ? { calls: callsForNode }
-        : { expression: effectivePart.expression }),
+      ...(calls ? { calls } : { expression: part.expression }),
     };
 
-    const { width: selfWidth, height: selfHeight } = estimateNodeSize(
-      type,
-      data,
-    );
-
-    const upstreamList = [
-      ...inputSubtrees.map((subtree) => ({
-        subtree,
-        targetHandle: undefined as string | undefined,
-      })),
-      ...argEntries.map(({ argument, subtree }) => ({
-        subtree,
-        targetHandle: `argument:${argument}`,
-      })),
-    ];
-
-    if (upstreamList.length === 0) {
-      const leafNode: AppNode = {
-        id,
-        type,
-        position: { x: 0, y: 0 },
-        data,
-      };
-      return {
-        nodes: [leafNode],
-        edges: [],
-        sinkId: id,
-        width: selfWidth,
-        height: selfHeight,
-      };
-    }
-
-    let leftHeight = 0;
-    let leftWidth = 0;
-    const positionedNodes: AppNode[] = [];
-    const collectedEdges: Edge[] = [];
-
-    for (let i = 0; i < upstreamList.length; i++) {
-      const { subtree, targetHandle } = upstreamList[i];
-      const dy = leftHeight;
-      positionedNodes.push(...shiftRootNodes(subtree.nodes, 0, dy));
-      collectedEdges.push(...subtree.edges);
-      collectedEdges.push(makeEdge(subtree.sinkId, id, targetHandle));
-      leftWidth = Math.max(leftWidth, subtree.width);
-      leftHeight += subtree.height + (i < upstreamList.length - 1 ? V_GAP : 0);
-    }
-
-    const totalHeight = Math.max(leftHeight, selfHeight);
-    const selfY = Math.round((totalHeight - selfHeight) / 2);
-    const selfNode: AppNode = {
-      id,
-      type,
-      position: { x: leftWidth + H_GAP, y: selfY },
-      data,
-    };
-
-    return {
-      nodes: [...positionedNodes, selfNode],
-      edges: collectedEdges,
-      sinkId: id,
-      width: leftWidth + H_GAP + selfWidth,
-      height: totalHeight,
-    };
+    return attachUpstreams(nextId(), type, data, [
+      ...upstreamInputs.map((inp) => ({ subtree: build(inp, argumentBranch) })),
+      ...argEntries.map((a) => ({ subtree: a.subtree, handle: `argument:${a.idx}` })),
+    ]);
   }
 
   const createdNodes: AppNode[] = [];
   const createdEdges: Edge[] = [];
-
-  let utilityX = originX;
-  let utilityHeight = 0;
+  let utilX = originX;
+  let utilH = 0;
 
   for (const sample of samples) {
-    const id = nextId();
-    const size = estimateNodeSize('samples-node', sample);
+    const size = estimateSize('samples-node', sample);
     createdNodes.push({
-      id,
+      id: nextId(),
       type: 'samples-node',
-      position: { x: utilityX, y: originY },
-      data: {
-        title: 'Samples',
-        ...sample,
-        state,
-      },
+      position: { x: utilX, y: originY },
+      data: { title: 'Samples', ...sample, state },
     });
-    utilityX += size.width + 28;
-    utilityHeight = Math.max(utilityHeight, size.height);
+    utilX += size.width + 28;
+    utilH = Math.max(utilH, size.height);
   }
 
   if (hydra) {
-    const builtHydra = hydraCodeToNodes(hydra, {
-      originX: utilityX,
-      originY,
-      state,
-      nextId,
-    });
+    const builtHydra = hydraCodeToNodes(hydra, { originX: utilX, originY, state, nextId });
     if (builtHydra) {
       createdNodes.push(...builtHydra.nodes);
       createdEdges.push(...builtHydra.edges);
-      utilityX += builtHydra.width + 28;
-      utilityHeight = Math.max(utilityHeight, builtHydra.height);
+      utilX += builtHydra.width + 28;
+      utilH = Math.max(utilH, builtHydra.height);
     } else {
-      const id = nextId();
-      const size = estimateNodeSize('hydra-node', { code: hydra });
+      const size = estimateSize('hydra-node', { code: hydra });
       createdNodes.push({
-        id,
+        id: nextId(),
         type: 'hydra-node',
-        position: { x: utilityX, y: originY },
-        data: {
-          title: 'Hydra Code',
-          code: hydra,
-          opacity: 0.45,
-          state,
-        },
+        position: { x: utilX, y: originY },
+        data: { title: 'Hydra Code', code: hydra, opacity: 0.45, state },
       });
-      utilityX += size.width + 28;
-      utilityHeight = Math.max(utilityHeight, size.height);
+      utilX += size.width + 28;
+      utilH = Math.max(utilH, size.height);
     }
   }
 
-  const patternOriginY =
-    utilityHeight > 0 ? originY + utilityHeight + 32 : originY;
-
+  const patternY = utilH > 0 ? originY + utilH + 32 : originY;
   let sinkId: string | null = null;
 
   if (pattern) {
-    const built = buildSubtree(pattern);
-    const placed = shiftRootNodes(built.nodes, originX, patternOriginY);
+    const built = build(pattern);
+    const placed = shiftRoots(built.nodes, originX, patternY);
     sinkId = built.sinkId;
     if (setup) {
-      for (const item of placed) {
-        if (item.id === sinkId) item.data.setup = setup;
-      }
+      for (const item of placed) if (item.id === sinkId) item.data.setup = setup;
     }
     createdNodes.push(...placed);
     createdEdges.push(...built.edges);
   }
 
   const finalCreated = sortNodesParentsFirst(createdNodes);
-
   return {
-    ...(cps === undefined
-      ? {}
-      : { cpm: String(Number((cps * 60 * beatsPerCycle).toFixed(8))) }),
+    ...(cps === undefined ? {} : { cpm: String(Number((cps * 60 * beatsPerCycle).toFixed(8))) }),
     ...(metadata && (metadata.title || metadata.author) ? { metadata } : {}),
-    nodes: sortNodesParentsFirst(
-      nodes.flatMap((item) => (item.id === node.id ? finalCreated : [item])),
-    ),
+    nodes: sortNodesParentsFirst(nodes.flatMap((n) => (n.id === node.id ? finalCreated : [n]))),
     edges: [
       ...createdEdges,
-      ...edges.flatMap((edge) =>
-        edge.source === node.id && sinkId
-          ? {
-              ...edge,
-              source: sinkId,
-              sourceHandle: null,
-            }
-          : edge,
+      ...edges.flatMap((e) =>
+        e.source === node.id && sinkId ? { ...e, source: sinkId, sourceHandle: null } : e,
       ),
     ],
   };

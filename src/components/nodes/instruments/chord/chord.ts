@@ -18,107 +18,24 @@ export type ChordData = {
   chordVoicing?: 'close' | 'open';
 };
 
-const chordSizes = { triad: 3, seventh: 4, ninth: 5, eleventh: 6 };
-const finite = (value: unknown, fallback: number, min: number, max: number) => {
-  const number = Number(value ?? fallback);
-  return Number.isFinite(number)
-    ? Math.min(max, Math.max(min, number))
-    : fallback;
-};
-
-function chordDegrees(
-  root: number,
-  complexity: ChordData['chordComplexity'] = 'triad',
-  inversion = 0,
-  open = false,
-) {
-  const notes = Array.from(
-    { length: chordSizes[complexity] ?? 3 },
-    (_, index) => root + index * 2,
-  );
-  for (let i = 0; i < Math.min(inversion, notes.length - 1); i++)
-    notes.push(notes.shift()! + 7);
-  if (open) notes[1] += 7;
-  return notes.sort((a, b) => a - b);
-}
-
-export function chordProgression(data: ChordData) {
-  return (
-    data.chordNotes?.map((notes) => (notes[0] ?? 0) % 7) ??
-    data.chordProgression ??
-    (data.pressedKeys
-      ? [...data.pressedKeys].sort((a, b) => a - b)
-      : [0, 5, 3, 4])
-  );
-}
-
-export function chordNotes(data: ChordData) {
-  return (
-    data.chordNotes ??
-    chordProgression(data).map((root) =>
-      chordDegrees(
-        root,
-        data.chordComplexity,
-        Math.round(finite(data.chordInversion, 0, 0, 2)),
-        data.chordVoicing === 'open',
-      ),
-    )
-  );
-}
-
-export function chordCycleCount(data: ChordData): number {
-  if (data.chordBars?.length) return data.chordBars.length;
-  return Math.max(1, chordNotes(data).length);
-}
-
 const NOTE_PITCH: Record<string, number> = {
-  c: 0,
-  'c#': 1,
-  db: 1,
-  d: 2,
-  'd#': 3,
-  eb: 3,
-  e: 4,
-  f: 5,
-  'f#': 6,
-  gb: 6,
-  g: 7,
-  'g#': 8,
-  ab: 8,
-  a: 9,
-  'a#': 10,
-  bb: 10,
-  b: 11,
+  c: 0, 'c#': 1, db: 1, d: 2, 'd#': 3, eb: 3, e: 4, f: 5,
+  'f#': 6, gb: 6, g: 7, 'g#': 8, ab: 8, a: 9, 'a#': 10, bb: 10, b: 11,
 };
 
 const DISPLAY_PITCHES = [
-  'C',
-  'C#',
-  'D',
-  'Eb',
-  'E',
-  'F',
-  'F#',
-  'G',
-  'Ab',
-  'A',
-  'Bb',
-  'B',
+  'C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B',
 ];
 
 const NOTE_NAMES_LOWER = [
-  'c',
-  'c#',
-  'd',
-  'eb',
-  'e',
-  'f',
-  'f#',
-  'g',
-  'ab',
-  'a',
-  'bb',
-  'b',
+  'c', 'c#', 'd', 'eb', 'e', 'f', 'f#', 'g', 'ab', 'a', 'bb', 'b',
+];
+
+export const DEFAULT_CHORD_BARS: PitchedChordBar[] = [
+  [{ notes: ['c4', 'e4', 'g4'] }],
+  [{ notes: ['a3', 'c4', 'e4'] }],
+  [{ notes: ['f3', 'a3', 'c4'] }],
+  [{ notes: ['g3', 'b3', 'd4'] }],
 ];
 
 export function parsePitchMidi(note: string): number | null {
@@ -129,23 +46,39 @@ export function parsePitchMidi(note: string): number | null {
   return (Number(match[2]) + 1) * 12 + pc;
 }
 
-export function transposeNote(note: string, semitones: number): string {
-  const midi = parsePitchMidi(note);
-  if (midi === null) return note;
-  const next = midi + semitones;
-  const pc = ((next % 12) + 12) % 12;
-  const oct = Math.floor(next / 12) - 1;
+export function midiToNoteName(midi: number): string {
+  const pc = ((midi % 12) + 12) % 12;
+  const oct = Math.floor(midi / 12) - 1;
   return `${NOTE_NAMES_LOWER[pc]}${oct}`;
 }
 
-export function transposeBar(
-  bar: PitchedChordBar,
-  semitones: number,
-): PitchedChordBar {
-  return bar.map((chord) => ({
-    ...chord,
-    notes: chord.notes.map((n) => transposeNote(n, semitones)),
-  }));
+export function legacyToChordBars(data: ChordData): PitchedChordBar[] {
+  if (data.chordBars?.length) return data.chordBars;
+  if (!data.chordProgression && !data.chordNotes && !data.pressedKeys) {
+    return DEFAULT_CHORD_BARS;
+  }
+  const keyPc = NOTE_PITCH[(data.selectedKey ?? 'C').toLowerCase()] ?? 0;
+  const octave = data.octave ?? 4;
+  const scale =
+    data.scaleType === 'minor' ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11];
+  const size = { triad: 3, seventh: 4, ninth: 5, eleventh: 6 }[
+    data.chordComplexity ?? 'triad'
+  ];
+  const degreeToMidi = (deg: number) =>
+    (octave + 1) * 12 + keyPc + scale[((deg % 7) + 7) % 7] + Math.floor(deg / 7) * 12;
+
+  const chords =
+    data.chordNotes ??
+    (data.chordProgression ?? data.pressedKeys ?? [0, 5, 3, 4]).map((root) =>
+      Array.from({ length: size }, (_, i) => root + i * 2),
+    );
+  return chords.map((degs) => [
+    { notes: degs.map((d) => midiToNoteName(degreeToMidi(d))) },
+  ]);
+}
+
+export function chordCycleCount(data: ChordData): number {
+  return Math.max(1, legacyToChordBars(data).length);
 }
 
 const CHORD_TEMPLATES: { intervals: number[]; suffix: string }[] = [
@@ -171,13 +104,13 @@ const CHORD_TEMPLATES: { intervals: number[]; suffix: string }[] = [
 export function detectChordName(notes: string[]): string {
   const midis = notes
     .map(parsePitchMidi)
-    .filter((m): m is number => m !== null);
+    .filter((m): m is number => m !== null)
+    .sort((a, b) => a - b);
   if (midis.length === 0) return '~';
   const bassPc = ((midis[0] % 12) + 12) % 12;
   const pcs = [...new Set(midis.map((m) => ((m % 12) + 12) % 12))];
   if (pcs.length === 1) return DISPLAY_PITCHES[pcs[0]];
 
-  // Prefer bass pitch class as root first, then try other pitch classes
   const roots = [bassPc, ...pcs.filter((pc) => pc !== bassPc)];
   for (const root of roots) {
     const rel = new Set(pcs.map((pc) => (pc - root + 12) % 12));
@@ -190,19 +123,18 @@ export function detectChordName(notes: string[]): string {
       }
     }
   }
-  // Subset match on bass root (e.g. rootless/shell voicings like [g2,f3,b3,d4] -> G7)
   const bassRel = new Set(pcs.map((pc) => (pc - bassPc + 12) % 12));
   if (bassRel.has(4) && bassRel.has(10)) return `${DISPLAY_PITCHES[bassPc]}7`;
   if (bassRel.has(3) && bassRel.has(10)) return `${DISPLAY_PITCHES[bassPc]}m7`;
-  if (bassRel.has(4) && bassRel.has(11))
-    return `${DISPLAY_PITCHES[bassPc]}maj7`;
-  if (bassRel.has(5) && bassRel.has(10))
-    return `${DISPLAY_PITCHES[bassPc]}7sus4`;
+  if (bassRel.has(4) && bassRel.has(11)) return `${DISPLAY_PITCHES[bassPc]}maj7`;
+  if (bassRel.has(5) && bassRel.has(10)) return `${DISPLAY_PITCHES[bassPc]}7sus4`;
   return DISPLAY_PITCHES[bassPc];
 }
 
 function serializePitchedChord(chord: PitchedChord): string {
-  const body = `[${chord.notes.join(',')}]`;
+  if (chord.notes.length === 0) return '~';
+  const body =
+    chord.notes.length === 1 ? chord.notes[0] : `[${chord.notes.join(',')}]`;
   return chord.weight && chord.weight !== 1 ? `${body}@${chord.weight}` : body;
 }
 
@@ -246,7 +178,6 @@ function splitBracketItems(text: string): string[] | null {
       i++;
     }
     if (depth !== 0) return null;
-    // Consume optional @N weight immediately after closing bracket
     if (text[i] === '@') {
       i++;
       while (i < text.length && /\d/.test(text[i])) i++;
@@ -261,8 +192,7 @@ function parseBarToken(token: string): PitchedChordBar | null {
   if (single) return [single];
   const trimmed = token.trim();
   if (!trimmed.startsWith('[') || !trimmed.endsWith(']')) return null;
-  const inner = trimmed.slice(1, -1).trim();
-  const subTokens = splitBracketItems(inner);
+  const subTokens = splitBracketItems(trimmed.slice(1, -1).trim());
   if (!subTokens || subTokens.length === 0) return null;
   const chords: PitchedChord[] = [];
   for (const sub of subTokens) {
@@ -281,7 +211,6 @@ export function parseChordProgressionSections(
   const inner = trimmed.slice(1, -1).trim();
   if (!inner) return null;
 
-  // Split into sections on blank lines if present
   const rawSections = inner
     .split(/\n\s*\n/)
     .map((s) => s.trim())
@@ -297,11 +226,8 @@ export function parseChordProgressionSections(
       if (!bar) return null;
       bars.push(bar);
     }
-    // Chunk very long single-paragraph progressions into 8-bar Chord nodes
     if (rawSections.length === 1 && bars.length > 8) {
-      for (let i = 0; i < bars.length; i += 8) {
-        sections.push(bars.slice(i, i + 8));
-      }
+      for (let i = 0; i < bars.length; i += 8) sections.push(bars.slice(i, i + 8));
     } else {
       sections.push(bars);
     }
@@ -310,87 +236,12 @@ export function parseChordProgressionSections(
 }
 
 export function singleChordPattern(data: ChordData): string {
-  if (data.chordBars?.length) {
-    return serializeChordBars(data.chordBars);
-  }
-  const notes = chordNotes(data);
-  if (!notes.length) return '';
-  const chords = notes.map((chord) =>
-    chord.length ? `[${chord.join(',')}]` : '~',
-  );
-  const scale = `${data.selectedKey ?? DEFAULTS.selectedKey}${data.octave ?? DEFAULTS.octave}:${data.scaleType ?? DEFAULTS.scaleType}`;
-  return `n(${JSON.stringify(`<${chords.join(' ')}>`)}).scale(${JSON.stringify(scale)})`;
+  const bars = legacyToChordBars(data);
+  return bars.length ? serializeChordBars(bars) : '';
 }
-
-const PITCHES = [
-  'C',
-  'C♯',
-  'D',
-  'E♭',
-  'E',
-  'F',
-  'F♯',
-  'G',
-  'A♭',
-  'A',
-  'B♭',
-  'B',
-];
-const KEY_PITCH: Record<string, number> = {
-  C: 0,
-  'C#': 1,
-  Db: 1,
-  D: 2,
-  'D#': 3,
-  Eb: 3,
-  E: 4,
-  F: 5,
-  'F#': 6,
-  Gb: 6,
-  G: 7,
-  'G#': 8,
-  Ab: 8,
-  A: 9,
-  'A#': 10,
-  Bb: 10,
-  B: 11,
-};
-
-const DEGREES = {
-  major: ['I', 'ii', 'iii', 'IV', 'V', 'vi', 'vii°'],
-  minor: ['i', 'ii°', 'III', 'iv', 'v', 'VI', 'VII'],
-};
-export const PRESETS = [
-  { label: 'Home', steps: [0, 5, 3, 4] },
-  { label: 'Turnaround', steps: [1, 4, 0, 0] },
-  { label: 'Descending', steps: [0, 6, 5, 4] },
-];
-
-export const DEFAULTS = {
-  selectedKey: 'C',
-  octave: 4,
-  scaleType: 'major',
-} as const;
 
 export function generatePattern(data: ChordData, strudelString: string) {
   const pattern = singleChordPattern(data);
   if (!pattern) return strudelString;
   return strudelString ? `stack(${strudelString}, ${pattern})` : pattern;
-}
-
-export function chordLabels(data: ChordData) {
-  const scaleType = data.scaleType ?? DEFAULTS.scaleType;
-  const degrees = DEGREES[scaleType] ?? DEGREES.major;
-  const scale =
-    scaleType === 'minor' ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11];
-  const pitch = (degree: number) =>
-    (KEY_PITCH[data.selectedKey ?? DEFAULTS.selectedKey] ?? 0) +
-    scale[degree % 7] +
-    Math.floor(degree / 7) * 12;
-  const noteName = (degree: number) => PITCHES[pitch(degree) % 12];
-  const chordName = (degree: number) =>
-    `${noteName(degree)}${degrees[degree]?.includes('°') ? '°' : degrees[degree] === degrees[degree]?.toLowerCase() ? 'm' : ''}`;
-  const noteLabel = (note: number) =>
-    `${noteName(note)}${(data.octave ?? DEFAULTS.octave) + Math.floor(pitch(note) / 12)}`;
-  return { scaleType, degrees, noteName, noteLabel, chordName };
 }

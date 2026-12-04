@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from 'react';
+import { Layers, Ungroup } from 'lucide-react';
 import { NodeContextMenu } from './node-context-menu';
-import { ReactFlow, type OnNodeDrag } from '@xyflow/react';
+import { Panel, ReactFlow, type OnNodeDrag } from '@xyflow/react';
 import { useShallow } from 'zustand/react/shallow';
 
 import { nodeTypes, type AppNode } from '@/components/nodes/registry';
@@ -52,6 +53,8 @@ export default function Editor() {
     onEdgesChange,
     onConnect,
     reparentNode,
+    groupSelectedNodes,
+    ungroupNode,
   } = useAppStore(
     useShallow((state) => ({
       nodes: state.nodes,
@@ -61,9 +64,25 @@ export default function Editor() {
       onEdgesChange: state.onEdgesChange,
       onConnect: state.onConnect,
       reparentNode: state.reparentNode,
+      groupSelectedNodes: state.groupSelectedNodes,
+      ungroupNode: state.ungroupNode,
     })),
   );
   useThemeCss(theme);
+
+  const selectedAudioNodes = useMemo(
+    () =>
+      nodes.filter(
+        (node) => node.selected && !NON_AUDIO_NODE_TYPES.has(node.type),
+      ),
+    [nodes],
+  );
+  const selectedStackGroup =
+    selectedAudioNodes.length === 1 &&
+    selectedAudioNodes[0].type === 'stack-group-node'
+      ? selectedAudioNodes[0]
+      : null;
+  const canGroupIntoStack = selectedAudioNodes.length >= 2;
 
   const hasActiveHydra = useMemo(
     () => compileHydraGraph(nodes, edges).active,
@@ -159,6 +178,33 @@ export default function Editor() {
             className="relative z-10"
           >
             <EditorToolbar onAddNode={onAddNode} />
+            {(canGroupIntoStack || selectedStackGroup) && (
+              <Panel
+                position="bottom-center"
+                className="mb-6! flex items-center gap-1.5 rounded-lg border border-border/80 bg-card/95 p-1.5 shadow-md backdrop-blur-sm"
+              >
+                {canGroupIntoStack && (
+                  <button
+                    type="button"
+                    onClick={groupSelectedNodes}
+                    className="nodrag inline-flex h-8 items-center gap-2 rounded-md bg-primary px-3 font-mono text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
+                  >
+                    <Layers className="size-3.5" />
+                    Group into Stack
+                  </button>
+                )}
+                {selectedStackGroup && (
+                  <button
+                    type="button"
+                    onClick={() => ungroupNode(selectedStackGroup.id)}
+                    className="nodrag inline-flex h-8 items-center gap-2 rounded-md border border-border bg-muted/50 px-3 font-mono text-xs font-medium text-foreground transition-colors hover:bg-muted"
+                  >
+                    <Ungroup className="size-3.5" />
+                    Ungroup
+                  </button>
+                )}
+              </Panel>
+            )}
           </ReactFlow>
         </div>
       )}

@@ -54,8 +54,7 @@ export function ModifierDropdown({
 }: ModifierDropdownProps) {
   const [isOpen, setIsOpen] = useState(false);
 
-  const modText =
-    currentState.type === 'modifier' ? currentState.value : '';
+  const modText = currentState.type === 'modifier' ? currentState.value : '';
   const modeText = stepMode ? GROUP_MODE_LABELS[stepMode] : '';
   const displayText = [modeText, modText].filter(Boolean).join('') || '○';
   const active = currentState.type === 'modifier' || Boolean(stepMode);
@@ -64,10 +63,8 @@ export function ModifierDropdown({
     <Popover open={isOpen} onOpenChange={setIsOpen}>
       <PopoverTrigger asChild>
         <button
-          aria-label={
-            active ? `Step variation ${displayText}` : 'Step variation'
-          }
-          className={`w-12 h-6 transition-colors duration-150 rounded-lg text-[10px] font-mono select-none ${
+          aria-label={active ? `Step variation ${displayText}` : 'Step variation'}
+          className={`h-6 w-11 select-none rounded-lg font-mono text-[10px] transition-colors duration-150 ${
             !active
               ? 'text-muted-foreground/50 hover:bg-muted hover:text-foreground'
               : 'bg-primary/15 text-primary'
@@ -106,7 +103,7 @@ export function ModifierDropdown({
           )}
 
           <button
-            className={`w-full text-left px-2 py-1 text-xs rounded hover:bg-muted ${
+            className={`w-full rounded px-2 py-1 text-left text-xs hover:bg-muted ${
               currentState.type === 'off' ? 'bg-muted font-medium' : ''
             }`}
             onClick={() => {
@@ -120,13 +117,13 @@ export function ModifierDropdown({
           {Object.entries(modifierGroups || DEFAULT_MODIFIER_GROUPS).map(
             ([groupName, modifiers]) => (
               <div key={groupName} className="border-t pt-2">
-                <div className="text-xs font-medium text-muted-foreground px-2 mb-1">
+                <div className="mb-1 px-2 text-xs font-medium text-muted-foreground">
                   {groupName}
                 </div>
                 {modifiers.map((mod) => (
                   <button
                     key={mod.value}
-                    className={`w-full text-left px-2 py-1 text-xs rounded hover:bg-muted ${
+                    className={`w-full rounded px-2 py-1 text-left text-xs hover:bg-muted ${
                       currentState.type === 'modifier' &&
                       currentState.value === mod.value
                         ? 'bg-muted font-medium'

@@ -1,11 +1,15 @@
+import { useEffect, useState } from 'react';
 import type { CustomControlsProps } from '../../define-node';
-import type { PadData, PadMode } from './pad';
-import { NOTES, DEFAULTS, createDefaultGrid } from './pad';
-import { useState, useEffect } from 'react';
+import {
+  NOTES,
+  DEFAULTS,
+  createDefaultGrid,
+  type PadData,
+  type PadMode,
+} from './pad';
 import { getSchedulerNow } from '@/lib/strudel-clock';
-
-import { CellState, ModifierDropdown } from '../../shared/modifiers';
-import { AccordionControls } from '@/components/nodes/shared/accordion-controls';
+import { CellState, ModifierDropdown } from './modifiers';
+import { PadSettingsAccordion } from './pad-controls';
 
 export function PadNode({
   values: data,
@@ -14,7 +18,7 @@ export function PadNode({
   isMuted,
 }: CustomControlsProps<PadData>) {
   const [activeStep, setActiveStep] = useState(-1);
-  const steps = data.steps || DEFAULTS.steps;
+  const steps = typeof data.steps === 'number' ? data.steps : DEFAULTS.steps;
 
   useEffect(() => {
     if (!isPlaying || isMuted) {
@@ -32,94 +36,77 @@ export function PadNode({
   }, [steps, isPlaying, isMuted]);
 
   const mode: PadMode = data.mode || DEFAULTS.mode;
-  const cycleRate = data.cycleRate ?? DEFAULTS.cycleRate;
-  const octave = data.octave || DEFAULTS.octave;
-  const selectedKey = data.selectedKey || DEFAULTS.selectedKey;
-  const selectedScaleType =
-    data.selectedScaleType || DEFAULTS.selectedScaleType;
   const grid = data.grid || createDefaultGrid();
   const columnModifiers = data.columnModifiers || {};
   const columnModes = data.columnModes || {};
 
-  const handleToggleCell = (stepIdx: number, noteIdx: number) => {
+  const handleToggleNoteCell = (stepIdx: number, noteIdx: number) => {
     const nextGrid = grid.map((row) => [...row]);
     nextGrid[stepIdx][noteIdx] = !nextGrid[stepIdx][noteIdx];
     onChange({ grid: nextGrid });
   };
 
   const handleColumnModifierSelect = (stepIdx: number, modifier: CellState) => {
-    const newColumnModifiers = { ...columnModifiers };
-    if (modifier.type === 'off') {
-      delete newColumnModifiers[stepIdx];
-    } else {
-      newColumnModifiers[stepIdx] = modifier;
-    }
-    onChange({ columnModifiers: newColumnModifiers });
+    const next = { ...columnModifiers };
+    if (modifier.type === 'off') delete next[stepIdx];
+    else next[stepIdx] = modifier;
+    onChange({ columnModifiers: next });
   };
 
   const handleColumnModeSelect = (stepIdx: number, nextMode?: PadMode) => {
     const next = { ...columnModes };
-    if (!nextMode) {
-      delete next[stepIdx];
-    } else {
-      next[stepIdx] = nextMode;
-    }
+    if (!nextMode) delete next[stepIdx];
+    else next[stepIdx] = nextMode;
     onChange({ columnModes: next });
   };
 
   return (
-    <div className="flex flex-col gap-2 p-3 bg-card text-card-foreground rounded-lg w-full max-w-full overflow-hidden">
-      <div className="flex gap-1 w-full nodrag">
-        {Array.from({ length: steps }, (_, stepIdx) => (
-          <div key={stepIdx} className="flex flex-col gap-1 items-center">
+    <div className="flex w-max max-w-full flex-col gap-2 overflow-hidden rounded-lg bg-card p-3 text-card-foreground">
+      <div className="nodrag flex w-full gap-1">
+        {Array.from({ length: steps }, (_, stepIdx) => {
+          const startsBeat = stepIdx > 0 && stepIdx % 4 === 0;
+          const isCurrentStep = stepIdx === activeStep;
+          return (
             <div
-              className={`w-1.5 h-1.5 rounded-full mb-0.5 transition-colors duration-75 ${
-                stepIdx === activeStep ? 'bg-primary' : 'bg-card-foreground/20'
-              }`}
-            />
-            {NOTES.map((note, noteIdx) => {
-              const on = grid[stepIdx]?.[noteIdx] || false;
-              return (
-                <button
-                  key={noteIdx}
-                  className={`${getButtonClasses(on)} w-12 h-10`}
-                  onClick={() => handleToggleCell(stepIdx, noteIdx)}
-                  aria-pressed={on}
-                  title={`Note ${note}, Step ${stepIdx + 1}`}
-                />
-              );
-            })}
-            <ModifierDropdown
-              currentState={columnModifiers[stepIdx] || { type: 'off' }}
-              onModifierSelect={(modifier) =>
-                handleColumnModifierSelect(stepIdx, modifier)
-              }
-              stepMode={columnModes[stepIdx]}
-              onStepModeSelect={(stepMode) =>
-                handleColumnModeSelect(stepIdx, stepMode)
-              }
-            />
-          </div>
-        ))}
+              key={stepIdx}
+              className={`flex flex-col items-center gap-1 ${startsBeat ? 'ml-2' : ''}`}
+            >
+              {NOTES.map((note, noteIdx) => {
+                const on = grid[stepIdx]?.[noteIdx] || false;
+                return (
+                  <button
+                    key={noteIdx}
+                    type="button"
+                    className={`${getButtonClasses(on)} h-10 w-11 ${
+                      isCurrentStep ? 'ring-1 ring-primary/60' : ''
+                    }`}
+                    onClick={() => handleToggleNoteCell(stepIdx, noteIdx)}
+                    aria-pressed={on}
+                    title={`Note ${note}, Step ${stepIdx + 1}`}
+                  />
+                );
+              })}
+              <ModifierDropdown
+                currentState={columnModifiers[stepIdx] || { type: 'off' }}
+                onModifierSelect={(modifier) =>
+                  handleColumnModifierSelect(stepIdx, modifier)
+                }
+                stepMode={columnModes[stepIdx]}
+                onStepModeSelect={(stepMode) =>
+                  handleColumnModeSelect(stepIdx, stepMode)
+                }
+              />
+            </div>
+          );
+        })}
       </div>
+
       <div className="w-full max-w-full overflow-hidden">
-        <AccordionControls
-          keyScaleOctaveProps={{
-            selectedKey,
-            onKeyChange: (key) => onChange({ selectedKey: key }),
-            selectedScale: selectedScaleType,
-            onScaleChange: (scale) => onChange({ selectedScaleType: scale }),
-            octave,
-            onOctaveChange: (oct) => onChange({ octave: oct }),
-          }}
-          padControlsProps={{
-            steps,
-            onStepsChange: (s) => onChange({ steps: s }),
-            mode,
-            onModeChange: (m) => onChange({ mode: m }),
-            cycleRate,
-            onCycleRateChange: (r) => onChange({ cycleRate: r }),
-          }}
+        <PadSettingsAccordion
+          steps={steps}
+          onStepsChange={(nextSteps) => onChange({ steps: nextSteps })}
+          mode={mode}
+          onModeChange={(nextMode) => onChange({ mode: nextMode })}
         />
       </div>
     </div>

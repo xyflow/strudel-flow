@@ -31,7 +31,7 @@ function WorkflowNode({
   const removeNode = useAppStore((state) => state.removeNode);
   const setGroupState = useAppStore((state) => state.setGroupState);
   const category = nodeDefinitions[type]?.category;
-  const isInstrument = category === 'Instruments';
+  const isInstrument = category === 'Instruments' && type !== 'scale-node';
   const isPaused = data.state === 'paused';
 
   return (

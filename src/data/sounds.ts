@@ -19,6 +19,7 @@ export const DRUM_CATEGORIES: SoundCategory[] = [
     label: 'Snares',
     options: [
       'sd',
+      'rim',
       'dr_few',
       'drum',
       'drumtraks',
@@ -31,8 +32,8 @@ export const DRUM_CATEGORIES: SoundCategory[] = [
     ],
   },
   {
-    label: 'Hi-Hats',
-    options: ['hh', 'linnhats', 'dr', 'dr2', 'dr55'],
+    label: 'Hi-Hats & Cymbals',
+    options: ['hh', 'oh', 'rd', 'cr', 'linnhats', 'dr', 'dr2', 'dr55'],
   },
   {
     label: 'Claps',
@@ -40,7 +41,7 @@ export const DRUM_CATEGORIES: SoundCategory[] = [
   },
   {
     label: 'Percussion',
-    options: ['clak', 'click', 'stomp', 'tabla', 'tabla2', 'tablex'],
+    options: ['lt', 'mt', 'ht', 'cb', 'clak', 'click', 'stomp', 'tabla', 'tabla2', 'tablex'],
   },
 ];
 

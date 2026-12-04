@@ -25,7 +25,14 @@ const waveforms = [
   },
 ];
 
-const ALL_CATEGORIES = [...SYNTH_CATEGORIES, ...DRUM_CATEGORIES];
+const drumPresets = [
+  { value: 'bd', label: 'Kick' },
+  { value: 'sd', label: 'Snare' },
+  { value: 'hh', label: 'Hat' },
+  { value: 'cp', label: 'Clap' },
+];
+
+const ALL_CATEGORIES = [...DRUM_CATEGORIES, ...SYNTH_CATEGORIES];
 const CATEGORIZED_SET = new Set([
   ...waveforms.map((w) => w.value),
   ...ALL_CATEGORIES.flatMap((c) => c.options),
@@ -60,14 +67,11 @@ export function SynthSelectNode({
   };
 
   const handleSelectChange = (picked: string) => {
-    // If current value is a pattern with a single leading token + suffix (e.g. "rd:<1!3 2>*2"),
-    // allow replacing just the sound name when picking from the dropdown? No — selecting a sound
-    // from the picker directly sets that sound cleanly and predictably.
     onChange({ sound: picked });
   };
 
   return (
-    <div className="nodrag flex w-60 flex-col gap-2.5 px-3 pt-0.5 pb-3">
+    <div className="nodrag flex w-60 flex-col gap-2 px-3 pt-0.5 pb-3">
       <div className="grid grid-cols-4 gap-1">
         {waveforms.map((wave) => {
           const active = sound === wave.value;
@@ -97,6 +101,30 @@ export function SynthSelectNode({
           );
         })}
       </div>
+
+      {!data.signal && (
+        <div className="grid grid-cols-4 gap-1">
+          {drumPresets.map((drum) => {
+            const active = sound === drum.value;
+            return (
+              <button
+                key={drum.value}
+                type="button"
+                aria-pressed={active}
+                onClick={() => handleSoundChange(drum.value)}
+                className={cn(
+                  'h-8 rounded-md border text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring',
+                  active
+                    ? 'border-primary/40 bg-primary/12 text-primary'
+                    : 'border-border/60 bg-muted/40 text-muted-foreground hover:bg-muted/80 hover:text-foreground',
+                )}
+              >
+                {drum.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       <div className="flex items-center overflow-hidden rounded-md border border-border/70 bg-muted/35 focus-within:border-primary/50 focus-within:ring-1 focus-within:ring-primary/25">
         <input

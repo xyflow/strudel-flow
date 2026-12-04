@@ -6,8 +6,9 @@ export const programNodes = [
   defineNode({
     id: 'samples-node',
     title: 'Samples',
-    category: 'Audio Effects',
+    category: 'Synths',
     icon: 'Music',
+    order: 10,
     parameters: {},
     defaults: {} as {
       source?: string;
@@ -54,4 +55,7 @@ export const programNodes = [
       </div>
     ),
   }),
-];
+].map((definition) => ({
+  ...definition,
+  menuHidden: definition.id !== 'samples-node',
+}));

@@ -47,6 +47,7 @@ registered['stack-group-node'] = {
   title: 'Stack',
   category: 'Instruments',
   icon: 'Layers',
+  menuHidden: true,
   order: 50,
   parameters: {},
   defaults: {},

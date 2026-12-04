@@ -218,16 +218,39 @@ export const useAppStore = create<AppStore>()((set, get) => ({
 
   reparentNode: (nodeId, parentId, position) =>
     set((state) => {
+      const dragged = state.nodes.find((n) => n.id === nodeId);
+      const draggedDim = dragged ? getNodeDimensions(dragged) : { width: 260, height: 160 };
+      const clampedPos = parentId
+        ? { x: Math.max(16, position.x), y: Math.max(48, position.y) }
+        : position;
+
       const updated = state.nodes.map((node) => {
-        if (node.id !== nodeId) return node;
-        const next: AppNode = { ...node, position };
-        if (parentId) {
-          next.parentId = parentId;
-        } else {
-          delete next.parentId;
-          delete next.extent;
+        if (node.id === nodeId) {
+          const next: AppNode = { ...node, position: clampedPos };
+          if (parentId) {
+            next.parentId = parentId;
+          } else {
+            delete next.parentId;
+            delete next.extent;
+          }
+          return next;
         }
-        return next;
+        if (parentId && node.id === parentId) {
+          const dim = getNodeDimensions(node);
+          const neededW = clampedPos.x + draggedDim.width + 24;
+          const neededH = clampedPos.y + draggedDim.height + 24;
+          if (neededW > dim.width || neededH > dim.height) {
+            return {
+              ...node,
+              style: {
+                ...node.style,
+                width: Math.max(dim.width, neededW),
+                height: Math.max(dim.height, neededH),
+              },
+            };
+          }
+        }
+        return node;
       });
       return { nodes: sortNodesParentsFirst(updated) };
     }),
