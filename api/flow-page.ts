@@ -133,20 +133,20 @@ export async function GET(request: Request): Promise<Response> {
     }
   }
 
-  const pageUrl =
-    process.env.VERCEL_ENV === 'production'
-      ? `https://xyflow.com/strudel-flow/${id}`
-      : `${origin}/${id}`;
+  const isProd = process.env.VERCEL_ENV === 'production';
+  const baseUrl = isProd ? 'https://xyflow.com/strudel-flow' : origin;
+  const pageUrl = `${baseUrl}/${id}`;
   const label = `Strudel Flow No. ${id.toLocaleString()}`;
   const summary = flow?.summary?.trim() || '';
   const title = summary ? `${label} — ${summary}` : label;
   const description = summary
     ? `${summary} — Play and remix ${label}.`
     : `Play and remix ${label}.`;
-  const image =
-    flow?.thumb_url && /^https?:\/\//i.test(flow.thumb_url)
-      ? flow.thumb_url
-      : `${origin}/strudel-flow-og.png`;
+  const hasThumb = Boolean(flow?.thumb_url && /^https?:\/\//i.test(flow.thumb_url));
+  const image = hasThumb
+    ? `${baseUrl}/thumb/${id}.jpg`
+    : 'https://flow-machine-xyflow.vercel.app/strudel-flow-og.png';
+  const mime = hasThumb ? imageMimeType(flow!.thumb_url) : 'image/png';
 
   html = html.replace(/<title>[^<]*<\/title>/i, `<title>${escapeHtml(title)}</title>`);
   html = html.replace(
@@ -160,7 +160,7 @@ export async function GET(request: Request): Promise<Response> {
   html = replaceMeta(html, 'property', 'og:description', description);
   html = replaceMeta(html, 'property', 'og:image', image);
   html = replaceMeta(html, 'property', 'og:image:secure_url', image);
-  html = replaceMeta(html, 'property', 'og:image:type', imageMimeType(image));
+  html = replaceMeta(html, 'property', 'og:image:type', mime);
   html = replaceMeta(html, 'property', 'og:image:alt', title);
   html = replaceMeta(html, 'name', 'twitter:url', pageUrl);
   html = replaceMeta(html, 'name', 'twitter:title', title);
@@ -168,7 +168,7 @@ export async function GET(request: Request): Promise<Response> {
   html = replaceMeta(html, 'name', 'twitter:image', image);
   html = replaceMeta(html, 'name', 'twitter:image:alt', title);
 
-  return new Response(html, {
+  return new Response(request.method === 'HEAD' ? null : html, {
     status: 200,
     headers: {
       'Content-Type': 'text/html; charset=utf-8',

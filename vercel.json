@@ -5,6 +5,7 @@
     }
   },
   "rewrites": [
+    { "source": "/thumb/:id(\\d+).jpg", "destination": "/api/thumb?id=:id" },
     { "source": "/:id(\\d+)", "destination": "/api/flow-page?id=:id" },
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ]

@@ -19,7 +19,7 @@ export function ControlButton({
       title={title}
       aria-label={title}
       className={cn(
-        'inline-flex shrink-0 cursor-pointer items-center justify-center rounded-md p-2.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+        'inline-flex shrink-0 cursor-pointer items-center justify-center rounded-md p-2 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:p-2.5',
         variant === 'menu' && 'border bg-card',
         active
           ? 'bg-primary text-primary-foreground'

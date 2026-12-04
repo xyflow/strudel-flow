@@ -1,4 +1,4 @@
-import { useState, type MouseEventHandler } from 'react';
+import { useEffect, useState, type MouseEventHandler } from 'react';
 import { Panel } from '@xyflow/react';
 import logo from '@/assets/logo.svg?raw';
 import {
@@ -30,6 +30,23 @@ import { captureFlowThumbnail } from '@/lib/capture-thumb';
 import { appPath, appUrl } from '@/lib/routes';
 import { markFlowKept } from '@/hooks/use-draft-state';
 
+type SharedBanner = {
+  id: number;
+  url: string;
+  title: string;
+  copied: boolean;
+};
+
+function canNativeShare(): boolean {
+  return (
+    typeof navigator !== 'undefined' &&
+    typeof navigator.share === 'function' &&
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(pointer: coarse)').matches
+  );
+}
+
 export function EditorToolbar({
   flowId,
   onNavigate,
@@ -47,8 +64,14 @@ export function EditorToolbar({
   const setError = useAppStore((state) => state.setError);
 
   const [keeping, setKeeping] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [shared, setShared] = useState<SharedBanner | null>(null);
   const [copiedId, setCopiedId] = useState(false);
+
+  useEffect(() => {
+    if (!shared) return;
+    const timeout = window.setTimeout(() => setShared(null), 8000);
+    return () => window.clearTimeout(timeout);
+  }, [shared]);
 
   const handleClear = () => {
     useAppStore.setState({
@@ -60,16 +83,10 @@ export function EditorToolbar({
       error: null,
     });
     clearDraft();
+    setShared(null);
     if (flowId !== null) {
       onNavigate('/');
     }
-  };
-
-  const showNotice = (message: string) => {
-    setNotice(message);
-    window.setTimeout(() => {
-      setNotice((current) => (current === message ? null : current));
-    }, 3200);
   };
 
   const handleKeep = async () => {
@@ -84,33 +101,19 @@ export function EditorToolbar({
       const kept = await keepFlow(state, thumbnail);
       markFlowKept(kept.id);
       onNavigate(`/${kept.id}`);
-      const shareUrl = appUrl(`/${kept.id}`);
-      const isTouch =
-        typeof window.matchMedia === 'function' &&
-        window.matchMedia('(pointer: coarse)').matches;
-      if (isTouch && typeof navigator.share === 'function') {
-        try {
-          await navigator.share({
-            title: kept.summary
-              ? `${kept.summary} — Strudel Flow`
-              : `Flow No. ${kept.id} — Strudel Flow`,
-            url: shareUrl,
-          });
-          showNotice(`Shared No. ${kept.id}`);
-          return;
-        } catch (shareErr) {
-          if (shareErr instanceof DOMException && shareErr.name === 'AbortError') {
-            showNotice(`Saved No. ${kept.id}`);
-            return;
-          }
-        }
-      }
+      const url = appUrl(`/${kept.id}`);
+      const title = kept.summary
+        ? `Strudel Flow No. ${kept.id} — ${kept.summary}`
+        : `Strudel Flow No. ${kept.id}`;
+      let copied = false;
       try {
-        await navigator.clipboard.writeText(shareUrl);
-        showNotice(`Shared No. ${kept.id} · Link copied`);
+        await navigator.clipboard.writeText(url);
+        copied = true;
       } catch {
-        showNotice(`Shared No. ${kept.id}`);
+        // iOS Safari may block async clipboard writes after network calls;
+        // the interactive banner below offers fresh-gesture Copy & Share buttons.
       }
+      setShared({ id: kept.id, url, title, copied });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not share flow.');
     } finally {
@@ -118,10 +121,41 @@ export function EditorToolbar({
     }
   };
 
+  const handleNativeShare = async (title: string, url: string) => {
+    try {
+      await navigator.share({ title, url });
+      setShared(null);
+    } catch {
+      // User dismissed or share unavailable
+    }
+  };
+
+  const handleCopyShared = async () => {
+    if (!shared) return;
+    try {
+      await navigator.clipboard.writeText(shared.url);
+      setShared((prev) => (prev ? { ...prev, copied: true } : null));
+    } catch {
+      // Clipboard unavailable
+    }
+  };
+
   const handleCopyFlowLink = async () => {
     if (flowId === null) return;
+    const url = appUrl(`/${flowId}`);
+    if (canNativeShare()) {
+      try {
+        await navigator.share({
+          title: `Strudel Flow No. ${flowId}`,
+          url,
+        });
+        return;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+      }
+    }
     try {
-      await navigator.clipboard.writeText(appUrl(`/${flowId}`));
+      await navigator.clipboard.writeText(url);
       setCopiedId(true);
       window.setTimeout(() => setCopiedId(false), 1800);
     } catch {
@@ -133,7 +167,7 @@ export function EditorToolbar({
     <>
       <Panel
         position="top-left"
-        className="m-4! flex h-12 items-center gap-2.5 sm:m-6!"
+        className="m-3! flex h-11 items-center gap-2 sm:m-6! sm:h-12"
       >
         <a
           href={appPath('/')}
@@ -148,7 +182,7 @@ export function EditorToolbar({
         >
           <span
             aria-hidden="true"
-            className="block size-10 text-foreground"
+            className="block size-9 text-foreground sm:size-10"
             dangerouslySetInnerHTML={{ __html: logo }}
           />
         </a>
@@ -157,7 +191,7 @@ export function EditorToolbar({
       <Panel
         position="top-center"
         style={{ transform: 'translateX(-50%)' }}
-        className="m-0! mt-20! flex h-14 items-center gap-2 rounded-md border border-border/70 bg-card/95 py-1.5 pr-3 pl-1.5 sm:mt-6!"
+        className="m-0! mt-16! flex h-12 items-center gap-2 rounded-md border border-border/70 bg-card/95 py-1.5 pr-3 pl-1.5 sm:mt-6! sm:h-14"
       >
         <PlayPauseButton />
         <div className="flex items-baseline gap-1.5">
@@ -185,7 +219,7 @@ export function EditorToolbar({
         <Panel
           position="top-center"
           style={{ transform: 'translateX(-50%)' }}
-          className="m-0! mt-36! flex items-center gap-2 rounded-md border border-border/70 bg-card/95 px-3 py-2 font-mono text-xs text-muted-foreground shadow-sm sm:mt-24!"
+          className="m-0! mt-32! flex items-center gap-2 rounded-md border border-border/70 bg-card/95 px-3 py-2 font-mono text-xs text-muted-foreground shadow-sm sm:mt-24!"
           role="status"
         >
           <Loader2 className="size-3.5 animate-spin text-primary" />
@@ -193,15 +227,44 @@ export function EditorToolbar({
         </Panel>
       )}
 
-      {notice && !loadingStatus && !error && (
+      {shared && !loadingStatus && !error && (
         <Panel
           position="top-center"
           style={{ transform: 'translateX(-50%)' }}
-          className="m-0! mt-36! flex items-center gap-2 rounded-md border border-primary/40 bg-card/95 px-3 py-2 font-mono text-xs text-foreground shadow-sm sm:mt-24!"
+          className="nodrag nopan m-0! mt-32! flex max-w-[calc(100vw-24px)] items-center gap-2 rounded-md border border-primary/40 bg-card/95 py-1.5 pr-2 pl-3 font-mono text-xs text-foreground shadow-md sm:mt-24!"
           role="status"
         >
-          <Check className="size-3.5 text-primary" />
-          <span>{notice}</span>
+          <Check className="size-3.5 shrink-0 text-primary" />
+          <span className="truncate">
+            No. {shared.id.toLocaleString()}
+            {shared.copied ? ' · Copied' : ''}
+          </span>
+          <button
+            type="button"
+            onClick={handleCopyShared}
+            className="inline-flex h-7 shrink-0 items-center gap-1 rounded border border-border/70 bg-background/70 px-2 text-[11px] font-medium text-foreground transition-colors hover:border-primary/50"
+          >
+            <Copy className="size-3" />
+            <span>{shared.copied ? 'Copy' : 'Copy link'}</span>
+          </button>
+          {canNativeShare() && (
+            <button
+              type="button"
+              onClick={() => handleNativeShare(shared.title, shared.url)}
+              className="inline-flex h-7 shrink-0 items-center gap-1 rounded bg-primary px-2 text-[11px] font-medium text-primary-foreground transition-opacity hover:opacity-90"
+            >
+              <Share2 className="size-3" />
+              <span>Send</span>
+            </button>
+          )}
+          <button
+            type="button"
+            aria-label="Dismiss"
+            onClick={() => setShared(null)}
+            className="grid size-6 shrink-0 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <X className="size-3.5" />
+          </button>
         </Panel>
       )}
 
@@ -209,7 +272,7 @@ export function EditorToolbar({
         <Panel
           position="top-center"
           style={{ transform: 'translateX(-50%)' }}
-          className="m-0! mt-36! flex max-w-[min(420px,90vw)] items-start gap-3 rounded-md border border-destructive/40 bg-card p-3 text-xs sm:mt-24!"
+          className="m-0! mt-32! flex max-w-[min(420px,90vw)] items-start gap-3 rounded-md border border-destructive/40 bg-card p-3 text-xs sm:mt-24!"
           role="alert"
         >
           <span>{error}</span>
@@ -227,17 +290,21 @@ export function EditorToolbar({
 
       <Panel
         position="top-right"
-        className="m-4! flex items-center gap-2 sm:m-6!"
+        className="m-3! flex items-center gap-1.5 sm:m-6! sm:gap-2"
       >
-        <div className="flex items-center gap-1 rounded-md border border-border/60 bg-card p-1">
+        <div className="flex items-center gap-0.5 rounded-md border border-border/60 bg-card p-0.5 sm:gap-1 sm:p-1">
           {flowId !== null && (
             <button
               type="button"
               onClick={handleCopyFlowLink}
-              title="Copy share link"
-              className="nodrag inline-flex h-8 items-center gap-1.5 rounded-md border border-border/60 bg-background/60 px-2.5 font-mono text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
+              title="Copy or share link"
+              className="nodrag inline-flex h-8 items-center gap-1 rounded-md border border-border/60 bg-background/60 px-2 font-mono text-[11px] text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground sm:gap-1.5 sm:px-2.5 sm:text-xs"
             >
-              <span>No. {flowId.toLocaleString()}</span>
+              <span>
+                <span className="hidden sm:inline">No. </span>
+                <span className="sm:hidden">#</span>
+                {flowId.toLocaleString()}
+              </span>
               {copiedId ? (
                 <Check className="size-3 text-primary" />
               ) : (
@@ -249,15 +316,16 @@ export function EditorToolbar({
             type="button"
             onClick={handleKeep}
             disabled={!hasNodes || keeping}
+            aria-label="Share flow"
             title="Share flow and copy link"
-            className="nodrag inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+            className="nodrag inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-2 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 sm:px-2.5"
           >
             {keeping ? (
               <Loader2 className="size-3.5 animate-spin" />
             ) : (
               <Share2 className="size-3.5" />
             )}
-            <span>Share</span>
+            <span className="hidden sm:inline">Share</span>
           </button>
 
           <ControlButton
@@ -287,7 +355,7 @@ export function EditorToolbar({
           <AppInfoPopover />
         </div>
 
-        <div className="flex items-center gap-1 rounded-md border border-border/60 bg-card p-1">
+        <div className="flex items-center gap-0.5 rounded-md border border-border/60 bg-card p-0.5 sm:gap-1 sm:p-1">
           <ControlButton
             title="Add node"
             onClick={onAddNode}
