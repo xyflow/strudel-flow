@@ -1,5 +1,5 @@
 import { useState, type MouseEventHandler } from 'react';
-import { Panel, useReactFlow } from '@xyflow/react';
+import { Panel } from '@xyflow/react';
 import logo from '@/assets/logo.svg?raw';
 import {
   Check,
@@ -23,11 +23,10 @@ import { AppInfoPopover } from './app-info-popover';
 import { PatternPanel } from './pattern-panel';
 import { PlayPauseButton } from './play-pause-button';
 import { ZoomSlider } from './zoom-slider';
-import { createStarterNodes, useAppStore } from '@/store/app-store';
+import { useAppStore } from '@/store/app-store';
 import { capturePatch, clearDraft, keepFlow } from '@/lib/patch';
 import { captureFlowThumbnail } from '@/lib/capture-thumb';
 import { markFlowKept } from '@/hooks/use-draft-state';
-import { fitViewOptions } from './fit-view-options';
 
 export function EditorToolbar({
   flowId,
@@ -43,10 +42,10 @@ export function EditorToolbar({
   const bpc = useAppStore((state) => state.bpc);
   const setBpc = useAppStore((state) => state.setBpc);
   const hasNodes = useAppStore((state) => state.nodes.length > 0);
+  const loadingStatus = useAppStore((state) => state.loadingStatus);
   const error = useAppStore((state) => state.error);
   const setError = useAppStore((state) => state.setError);
 
-  const { fitView } = useReactFlow();
   const [keeping, setKeeping] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -54,9 +53,10 @@ export function EditorToolbar({
 
   const handleClear = () => {
     useAppStore.setState({
-      nodes: createStarterNodes(),
+      nodes: [],
       edges: [],
       isPlaying: false,
+      loadingStatus: null,
       error: null,
     });
     clearDraft();
@@ -64,9 +64,6 @@ export function EditorToolbar({
     if (flowId !== null) {
       onNavigate('/');
     }
-    requestAnimationFrame(() => {
-      void fitView(fitViewOptions);
-    });
   };
 
   const showNotice = (message: string) => {
@@ -190,7 +187,19 @@ export function EditorToolbar({
         </div>
       </Panel>
 
-      {notice && !error && (
+      {loadingStatus && !error && (
+        <Panel
+          position="top-center"
+          style={{ transform: 'translateX(-50%)' }}
+          className="m-0! mt-36! flex items-center gap-2 rounded-md border border-border/70 bg-card/95 px-3 py-2 font-mono text-xs text-muted-foreground shadow-sm sm:mt-24!"
+          role="status"
+        >
+          <Loader2 className="size-3.5 animate-spin text-primary" />
+          <span>{loadingStatus}</span>
+        </Panel>
+      )}
+
+      {notice && !loadingStatus && !error && (
         <Panel
           position="top-center"
           style={{ transform: 'translateX(-50%)' }}
@@ -273,7 +282,7 @@ export function EditorToolbar({
               side="bottom"
               align="end"
               sideOffset={12}
-              className="nowheel w-[min(520px,calc(100vw-24px))] overflow-hidden rounded-lg p-0 shadow-lg"
+              className="nowheel w-[min(560px,calc(100vw-24px))] overflow-hidden rounded-lg p-0 shadow-lg"
             >
               <PatternPanel />
             </PopoverContent>
@@ -294,7 +303,11 @@ export function EditorToolbar({
 
           <Popover open={clearOpen} onOpenChange={setClearOpen}>
             <PopoverTrigger asChild>
-              <ControlButton title="Start over">
+              <ControlButton
+                title="Start over"
+                disabled={!hasNodes}
+                className="disabled:cursor-not-allowed disabled:opacity-35"
+              >
                 <RotateCcw className="size-4" aria-hidden="true" />
               </ControlButton>
             </PopoverTrigger>
@@ -308,7 +321,7 @@ export function EditorToolbar({
                 Start over?
               </p>
               <p className="mt-1 text-[11px] text-muted-foreground">
-                Resets to a fresh pad. You can undo with ⌘Z.
+                Clears the canvas. You can undo with ⌘Z.
               </p>
               <div className="mt-3 flex justify-end gap-1.5">
                 <button

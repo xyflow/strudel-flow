@@ -1,5 +1,12 @@
 import { useState } from 'react';
-import { Code2, Ellipsis, Trash2, Volume2, VolumeX } from 'lucide-react';
+import {
+  Code2,
+  Ellipsis,
+  Power,
+  Trash2,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { Position } from '@xyflow/react';
 import {
   nodeDefinitions,
@@ -33,16 +40,23 @@ function WorkflowNode({
   const [showCode, setShowCode] = useState(false);
   const removeNode = useAppStore((state) => state.removeNode);
   const setGroupState = useAppStore((state) => state.setGroupState);
+  const updateNodeData = useAppStore((state) => state.updateNodeData);
+  const isPlaying = useAppStore((state) => state.isPlaying);
   const category = nodeDefinitions[type]?.category;
   const isInstrument = category === 'Instruments';
+  const isEffect = category === 'Audio Effects';
   const isPaused = data.state === 'paused';
+  const isBypassed = Boolean(data.bypassed);
+  const isActive = isPlaying && !isPaused && !isBypassed;
 
   return (
     <BaseNode
       data-muted={isPaused || undefined}
-      className={
-        isPaused ? 'border-amber-500/70 ring-1 ring-amber-500/25' : undefined
-      }
+      data-bypassed={isBypassed || undefined}
+      className={cn(
+        isPaused && 'border-amber-500/70 ring-1 ring-amber-500/25',
+        !isPaused && isBypassed && 'border-dashed border-border/80',
+      )}
     >
       {type !== 'hydra-source-node' && (
         <BaseHandle
@@ -77,7 +91,16 @@ function WorkflowNode({
           style={{ top: 70 + index * 28 }}
         />
       ))}
-      <header className="mb-1 flex h-12 items-center gap-3 px-3">
+      <header className="mb-1 flex h-12 items-center gap-2.5 px-3">
+        <span
+          aria-hidden="true"
+          className={cn(
+            'size-2 shrink-0 rounded-full transition-colors',
+            isActive
+              ? 'bg-primary shadow-[0_0_8px_var(--primary)]'
+              : 'bg-muted-foreground/35',
+          )}
+        />
         <h3 className="flex-1 text-[11px] font-semibold tracking-[.16em] uppercase">
           {data.title}
         </h3>
@@ -98,6 +121,22 @@ function WorkflowNode({
               ) : (
                 <Volume2 className="size-3.5" />
               )}
+            </Button>
+          )}
+          {isEffect && (
+            <Button
+              variant="ghost"
+              aria-label={isBypassed ? 'Enable effect' : 'Bypass effect'}
+              aria-pressed={isBypassed}
+              title={isBypassed ? 'Enable effect' : 'Bypass effect'}
+              onClick={() => updateNodeData(id, { bypassed: !isBypassed })}
+              className={cn(
+                'nodrag size-7 rounded-md p-1 text-muted-foreground',
+                isBypassed &&
+                  'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+              )}
+            >
+              <Power className="size-3.5" />
             </Button>
           )}
           <DropdownMenu>
@@ -145,7 +184,9 @@ function WorkflowNode({
           </button>
         </div>
       )}
-      {children}
+      <div className={cn(isBypassed && 'opacity-45 transition-opacity')}>
+        {children}
+      </div>
       {showCode && <PatternPopup id={id} />}
     </BaseNode>
   );

@@ -12,6 +12,7 @@ import { parseChordProgressionSections } from '@/components/nodes/instruments/ch
 import { parseScaleString } from '@/components/nodes/effects/scale/scale';
 import { hydraCodeToNodes } from '../hydra/to-nodes';
 import { expressionValue, signals, type StrudelCall } from './calls';
+import { formatChainCode } from './highlight';
 import {
   parseDegreeMiniToPads,
   parsePitchedMiniToPadVoices,
@@ -507,7 +508,7 @@ export function codeToNodes(
                       state,
                     })
                   : singleNode('expression-node', {
-                      title: 'Code',
+                      title: 'Strudel',
                       expression: `note(${JSON.stringify(voice.pattern)})`,
                       state,
                     }),
@@ -519,8 +520,8 @@ export function codeToNodes(
     }
 
     return singleNode('expression-node', {
-      title: 'Code',
-      expression: code.slice(expr.start, expr.end),
+      title: 'Strudel',
+      expression: formatChainCode(code.slice(expr.start, expr.end)),
       state,
     });
   }
@@ -620,9 +621,13 @@ export function codeToNodes(
         i++;
       }
       if (codeFrags.length > 0) {
+        const expr =
+          codeFrags.length >= 2
+            ? codeFrags.map((frag) => `.${frag}`).join('\n')
+            : `.${codeFrags[0]}`;
         current = chainRight(current, 'expression-node', {
-          title: 'Code',
-          expression: `.${codeFrags.join('.')}`,
+          title: 'Strudel',
+          expression: expr,
           state,
         });
       }

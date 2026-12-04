@@ -30,6 +30,7 @@ export function getSchedulerNow(): number {
 function isSoundSource(node: AppNode): boolean {
   if (node.data.argumentBranch) return false;
   if (node.type === 'synth-select-node') return !node.data.signal;
+  if (node.type === 'samples-node') return Boolean(node.data.selected);
   const category = nodeDefinitions[node.type]?.category;
   return category === 'Instruments';
 }
@@ -45,14 +46,21 @@ export function generateOutput(
   const components = findConnectedComponents(nodes, edges);
   const finalPatterns: { pattern: string; paused: boolean; setup: string }[] = [];
 
-  const globalSamplesSetup = nodes
-    .filter((node) => node.type === 'samples-node')
-    .map((node) => {
-      const value = node.data.source ?? node.data.sampleMap;
-      if (!value) return '';
-      return `${options.clipboard ? '' : 'await '}samples(${serializeLiteral(value)});`;
-    })
-    .filter(Boolean);
+  const globalSamplesSetup = [
+    ...new Set(
+      nodes
+        .filter((node) => node.type === 'samples-node')
+        .map((node) => {
+          const value =
+            typeof node.data.source === 'string'
+              ? node.data.source.trim()
+              : node.data.sampleMap;
+          if (!value) return '';
+          return `${options.clipboard ? '' : 'await '}samples(${serializeLiteral(value)});`;
+        })
+        .filter(Boolean),
+    ),
+  ];
 
   for (const componentNodeIds of components) {
     const componentNodes = componentNodeIds
@@ -75,7 +83,7 @@ export function generateOutput(
       soundSources.every((node) => node.data.state === 'paused');
 
     for (const node of ordered) {
-      if (NON_AUDIO_NODE_TYPES.has(node.type) && node.type !== 'samples-node') {
+      if (NON_AUDIO_NODE_TYPES.has(node.type)) {
         outputs.set(node.id, '');
         continue;
       }
@@ -97,6 +105,11 @@ export function generateOutput(
             nodeDefinitions[node.type]?.category === 'Audio Effects'
               ? '__flow_input__'
               : ''));
+
+      if (node.data.bypassed) {
+        outputs.set(node.id, input);
+        continue;
+      }
 
       const source = isSoundSource(node);
       const silent = source
@@ -205,15 +218,14 @@ export function generateOutput(
         patterns.length === 1
           ? patterns[0]!
           : `stack(${patterns.join(', ')})`;
-      const setup = [
-        ...globalSamplesSetup,
+      const nodeSetup = [
         ...new Set(ordered.map((node) => String(node.data.setup ?? ''))),
       ]
         .filter(Boolean)
         .join('\n');
-      if (setup.trim() && !options.clipboard)
-        pattern = `(await (async () => {\n${setup}\nreturn ${pattern};\n})())`;
-      finalPatterns.push({ pattern, paused: allPaused, setup });
+      if (nodeSetup.trim() && !options.clipboard)
+        pattern = `(await (async () => {\n${nodeSetup}\nreturn ${pattern};\n})())`;
+      finalPatterns.push({ pattern, paused: allPaused, setup: nodeSetup });
     }
   }
 
@@ -230,6 +242,7 @@ export function generateOutput(
       return finalPatterns[0].pattern.slice('__flow_input__'.length);
     }
     const setup = [
+      ...globalSamplesSetup,
       ...new Set(finalPatterns.map((item) => item.setup).filter(Boolean)),
     ];
     const patterns = finalPatterns.map((item) => item.pattern);
@@ -256,5 +269,7 @@ export function generateOutput(
 
   const bpm = Number(cpm) || 120;
   const beatsPerCycle = parseInt(bpc) || 4;
-  return `setcpm(${bpm}/${beatsPerCycle})\n${result}`;
+  return [`setcpm(${bpm}/${beatsPerCycle})`, ...globalSamplesSetup, result].join(
+    '\n',
+  );
 }

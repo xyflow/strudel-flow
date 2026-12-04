@@ -18,7 +18,7 @@ import { ChordNode } from './instruments/chord/chord-node';
 import { generatePattern as generateChord, type ChordData } from './instruments/chord/chord';
 import { SynthSelectNode } from './sounds/synth-select/synth-select-node';
 import { generatePattern as generateSound, type VoiceData } from './sounds/synth-select/synth-select';
-import { SamplesControls } from './sounds/samples/samples-controls';
+import { SamplesControls, type SamplesData } from './sounds/samples/samples-controls';
 import { ScaleNode } from './effects/scale/scale-node';
 import { generatePattern as generateScale, type ScaleData } from './effects/scale/scale';
 import { ScopeNode } from './effects/scope/scope-node';
@@ -155,14 +155,18 @@ const ALL_NODES: NodeDefinition[] = [
     component: SynthSelectNode,
     generate: generateSound,
   }),
-  customNode<{ source?: string; sampleMap?: Record<string, string | string[]> }>({
+  customNode<SamplesData>({
     id: 'samples-node',
     title: 'Samples',
     category: 'Synths',
     icon: 'Library',
     order: 10,
     component: SamplesControls,
-    generate: (_values, input) => input,
+    generate: ({ selected }, input) => {
+      if (!selected) return input;
+      const call = `s(${JSON.stringify(selected)})`;
+      return input ? `${input}.${call}` : call;
+    },
   }),
 
   // Audio Effects
@@ -271,14 +275,14 @@ const ALL_NODES: NodeDefinition[] = [
   callNode('effect-call-node', { gain: 1 }, { category: 'Audio Effects', menuHidden: true }),
   customNode<{ expression?: string }>({
     id: 'expression-node',
-    title: 'Code',
+    title: 'Strudel',
     category: 'Instruments',
     icon: 'Code',
     menuHidden: true,
     defaults: { expression: '' },
     component: CodeControls,
     generate: ({ expression }, input) => {
-      const code = (expression ?? '').trim();
+      const code = (expression ?? '').trim().replace(/\n\s*\./g, '.');
       if (!code) return input;
       if (input) return code.startsWith('.') ? `${input}${code}` : `${input}.${code}`;
       return `(${code})`;
@@ -300,7 +304,11 @@ function createNodeComponent(definition: NodeDefinition) {
     const update = useAppStore((state) => state.updateNodeData);
     const isPlaying = useAppStore((state) => state.isPlaying);
     const nodeData =
-      definition.id === 'synth-select-node' ? { ...data, title: 'Sound' } : data;
+      definition.id === 'synth-select-node'
+        ? { ...data, title: 'Sound' }
+        : definition.id === 'expression-node'
+          ? { ...data, title: 'Strudel' }
+          : data;
     return createElement(
       WorkflowNode,
       { id, data: nodeData, type: definition.id },

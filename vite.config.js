@@ -18,6 +18,8 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
+      '@strudel/core': '@strudel/web',
+      '@strudel/webaudio': '@strudel/web',
     },
   },
   base:

@@ -34,6 +34,7 @@ type AppState = {
   bpc: string;
   pattern: string;
   isPlaying: boolean;
+  loadingStatus: string | null;
   error: string | null;
 };
 
@@ -43,6 +44,7 @@ type AppActions = {
   setPattern: (pattern: string) => void;
   toggle: () => void;
   ensurePlaying: () => void;
+  setLoadingStatus: (status: string | null) => void;
   setError: (error: string | null) => void;
   onNodesChange: OnNodesChange<AppNode>;
   removeNode: (nodeId: string) => void;
@@ -64,6 +66,7 @@ export const useAppStore = create<AppStore>()((set, get) => ({
   bpc: '4',
   pattern: '',
   isPlaying: false,
+  loadingStatus: null,
   error: null,
   setCpm: (cpm) => set({ cpm }),
   setBpc: (bpc) => set({ bpc }),
@@ -72,7 +75,12 @@ export const useAppStore = create<AppStore>()((set, get) => ({
     set((state) => ({ isPlaying: !state.isPlaying, error: null })),
   ensurePlaying: () =>
     set((state) => (state.isPlaying ? state : { isPlaying: true, error: null })),
-  setError: (error) => set({ error, ...(error ? { isPlaying: false } : {}) }),
+  setLoadingStatus: (loadingStatus) => set({ loadingStatus }),
+  setError: (error) =>
+    set({
+      error,
+      ...(error ? { isPlaying: false, loadingStatus: null } : {}),
+    }),
 
   onNodesChange: (changes) =>
     set((state) => ({

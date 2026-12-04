@@ -2,10 +2,7 @@ import type { Edge } from '@xyflow/react';
 import type { AppNode } from '@/components/nodes/types';
 import { HYDRA_NODE_TYPES } from './hydra/catalog';
 
-export const NON_AUDIO_NODE_TYPES = new Set([
-  'samples-node',
-  ...HYDRA_NODE_TYPES,
-]);
+export const NON_AUDIO_NODE_TYPES = new Set([...HYDRA_NODE_TYPES]);
 
 export function orderPatternNodes(nodes: AppNode[], edges: Edge[]): AppNode[] {
   const ids = new Set(nodes.map((node) => node.id));

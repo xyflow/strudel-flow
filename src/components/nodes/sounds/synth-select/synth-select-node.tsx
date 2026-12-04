@@ -65,9 +65,23 @@ export function SynthSelectNode({
     [],
   );
 
+  const { gmSounds, extraSamples } = useMemo(() => {
+    const gm: string[] = [];
+    const extra: string[] = [];
+    for (const name of available) {
+      if (KNOWN_SOUNDS.has(name)) continue;
+      if (name.startsWith('gm_')) {
+        gm.push(name);
+      } else if (!/^[A-Z][A-Za-z0-9-]+_/.test(name)) {
+        extra.push(name);
+      }
+    }
+    return { gmSounds: gm, extraSamples: extra };
+  }, [available]);
+
   const loadedSamples = useMemo(
-    () => available.filter((name) => !KNOWN_SOUNDS.has(name)),
-    [available],
+    () => [...extraSamples, ...gmSounds],
+    [extraSamples, gmSounds],
   );
 
   const handleSoundChange = (value: string, autoPlay = false) => {
@@ -110,8 +124,11 @@ export function SynthSelectNode({
       raw.push(...SYNTH_GROUPS);
     }
     if (tab === 'all' || tab === 'samples') {
-      if (loadedSamples.length > 0) {
-        raw.push({ label: 'Loaded Samples', options: loadedSamples });
+      if (extraSamples.length > 0) {
+        raw.push({ label: 'Loaded Samples', options: extraSamples });
+      }
+      if (gmSounds.length > 0 && (tab === 'samples' || q.length > 0)) {
+        raw.push({ label: 'GM Instruments', options: gmSounds });
       }
     }
     if (tab === 'all' || tab === 'fx') {
@@ -119,9 +136,16 @@ export function SynthSelectNode({
     }
 
     return raw
-      .map((group) => ({ label: group.label, options: filterOpts(group.options) }))
+      .map((group) => {
+        const matched = filterOpts(group.options);
+        return {
+          label: group.label,
+          options: q ? matched : matched.slice(0, 60),
+          total: matched.length,
+        };
+      })
       .filter((group) => group.options.length > 0);
-  }, [data.signal, loadedSamples, query, tab]);
+  }, [data.signal, extraSamples, gmSounds, query, tab]);
 
   const firstMatch = groups[0]?.options[0];
 

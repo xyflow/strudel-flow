@@ -23,6 +23,13 @@ export default function App() {
   const theme = useAppStore((state) => state.theme);
 
   useEffect(() => {
+    if (window.location.hash.startsWith('#patch=')) {
+      window.history.replaceState(
+        null,
+        '',
+        `${window.location.pathname}${window.location.search}`,
+      );
+    }
     try {
       const saved = window.localStorage.getItem('strudel-flow:color-mode');
       if (saved === 'light' || saved === 'dark') {

@@ -1,72 +1,9 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { useCopyText } from '@/hooks/use-copy-text';
 import { useAppStore } from '@/store/app-store';
 import { compileHydraGraph } from '@/lib/hydra/compiler';
-
-const TOKEN_RE =
-  /(\/\/[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\$:|(?:\b(?:await|async|return|setcpm|setcps|stack|arrange|samples|initHydra)\b)|\.[a-zA-Z_]\w*|\b\d+(?:\.\d+)?\b|[()[\]{}.,;])/g;
-
-function highlightLine(line: string): ReactNode[] {
-  const nodes: ReactNode[] = [];
-  let lastIndex = 0;
-  let key = 0;
-
-  for (const match of line.matchAll(TOKEN_RE)) {
-    const index = match.index ?? 0;
-    const token = match[0];
-    if (index > lastIndex) {
-      nodes.push(line.slice(lastIndex, index));
-    }
-
-    let className = '';
-    if (token.startsWith('//')) {
-      className = 'italic text-muted-foreground/60';
-    } else if (
-      token.startsWith('"') ||
-      token.startsWith("'") ||
-      token.startsWith('`')
-    ) {
-      className = 'text-primary';
-    } else if (token.startsWith('.') && token.length > 1) {
-      nodes.push(
-        <span key={key++} className="text-muted-foreground">
-          .
-        </span>,
-      );
-      nodes.push(
-        <span key={key++} className="text-sky-600 dark:text-sky-300">
-          {token.slice(1)}
-        </span>,
-      );
-      lastIndex = index + token.length;
-      continue;
-    } else if (/^\d/.test(token)) {
-      className = 'text-amber-600 dark:text-amber-300';
-    } else if (
-      token === '$:' ||
-      /^(?:await|async|return|setcpm|setcps|stack|arrange|samples|initHydra)$/.test(
-        token,
-      )
-    ) {
-      className = 'font-semibold text-foreground';
-    } else {
-      className = 'text-muted-foreground';
-    }
-
-    nodes.push(
-      <span key={key++} className={className}>
-        {token}
-      </span>,
-    );
-    lastIndex = index + token.length;
-  }
-
-  if (lastIndex < line.length) {
-    nodes.push(line.slice(lastIndex));
-  }
-  return nodes.length > 0 ? nodes : [' '];
-}
+import { formatChainCode, highlightStrudelLine } from '@/lib/strudel/highlight';
 
 export function PatternPanel() {
   const pattern = useAppStore((s) => s.pattern);
@@ -80,7 +17,8 @@ export function PatternPanel() {
     [nodes, edges],
   );
   const activeTab = tab === 'hydra' && hydraCode ? 'hydra' : 'strudel';
-  const code = activeTab === 'hydra' ? hydraCode : pattern;
+  const rawCode = activeTab === 'hydra' ? hydraCode : pattern;
+  const code = useMemo(() => formatChainCode(rawCode), [rawCode]);
   const { copy: handleCopy, status } = useCopyText(code);
 
   const lines = useMemo(
@@ -161,26 +99,28 @@ export function PatternPanel() {
         </button>
       </div>
 
-      <div className="max-h-[42vh] min-h-24 overflow-auto bg-background/85 py-3 font-mono text-xs leading-6 select-text">
+      <div className="max-h-[56vh] min-h-28 overflow-x-hidden overflow-y-auto bg-background/85 py-3.5 font-mono text-xs leading-6 select-text">
         {lines.length === 0 ? (
           <div className="px-4 py-4 italic text-muted-foreground/60">
             {'// Add nodes to generate Strudel code'}
           </div>
         ) : (
-          <div className="w-max min-w-full">
+          <div className="w-full min-w-0">
             {lines.map((line, idx) => (
               <div
                 key={idx}
-                className="flex px-3 transition-colors hover:bg-muted/25"
+                className={`flex min-w-0 px-4 transition-colors ${
+                  line === '' ? 'h-3' : 'hover:bg-muted/25'
+                }`}
               >
                 <span
                   aria-hidden="true"
-                  className="mr-3.5 w-6 shrink-0 text-right text-[11px] tabular-nums text-muted-foreground/40 select-none"
+                  className="mr-4 w-6 shrink-0 text-right text-[11px] tabular-nums text-muted-foreground/35 select-none"
                 >
-                  {idx + 1}
+                  {line === '' ? '' : idx + 1}
                 </span>
-                <code className="whitespace-pre text-foreground/90">
-                  {highlightLine(line)}
+                <code className="min-w-0 flex-1 whitespace-pre-wrap [overflow-wrap:anywhere] text-foreground/90">
+                  {line === '' ? '' : highlightStrudelLine(line)}
                 </code>
               </div>
             ))}
