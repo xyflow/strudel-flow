@@ -7,7 +7,7 @@ import {
 } from '@/lib/expression-controls';
 import { hasMiniSyntax, parseMiniNotation } from '@/lib/mini-notation';
 import { MiniNotationView } from './mini-notation-view';
-import { ParameterKnob } from './parameter-knob';
+import { ParameterKnob } from '../../shared/parameter-knob';
 import { callKnobRange } from '@/lib/call-knob';
 import {
   isExpressionValue,

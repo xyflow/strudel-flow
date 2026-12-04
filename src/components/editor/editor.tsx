@@ -5,7 +5,6 @@ import { Panel, ReactFlow, type OnNodeDrag } from '@xyflow/react';
 import { useShallow } from 'zustand/react/shallow';
 
 import { nodeTypes, type AppNode } from '@/components/nodes/registry';
-import deleteEdge from '@/components/edges/delete-edge';
 import { useAppStore } from '@/store/app-store';
 import { EditorToolbar } from './toolbar';
 import { HydraBackground } from './hydra-background';
@@ -21,8 +20,6 @@ import {
   getNodeDimensions,
   NON_AUDIO_NODE_TYPES,
 } from '@/lib/graph-utils';
-
-const edgeTypes = { default: deleteEdge };
 
 function isDescendantOf(
   candidateId: string,
@@ -169,7 +166,6 @@ export default function Editor() {
             onConnect={onConnect}
             onNodeDragStop={onNodeDragStop}
             nodeTypes={nodeTypes}
-            edgeTypes={edgeTypes}
             elevateEdgesOnSelect={false}
             panActivationKeyCode={null}
             minZoom={0.05}

@@ -3,7 +3,7 @@ import type { Edge } from '@xyflow/react';
 import { useAppStore } from '@/store/app-store';
 import { nodeTypes, type AppNode } from '@/components/nodes/registry';
 import { createDefaultGrid } from '@/components/nodes/instruments/pad/pad';
-import { DEFAULTS as SCALE_DEFAULTS } from '@/components/nodes/instruments/scale/scale';
+import { DEFAULTS as SCALE_DEFAULTS } from '@/components/nodes/effects/scale/scale';
 import { sortNodesParentsFirst } from './graph-utils';
 import type { ProjectState } from './project-state';
 

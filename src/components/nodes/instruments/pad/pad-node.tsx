@@ -64,13 +64,9 @@ export function PadNode({
     <div className="flex w-max max-w-full flex-col gap-2 overflow-hidden rounded-lg bg-card p-3 text-card-foreground">
       <div className="nodrag flex w-full gap-1">
         {Array.from({ length: steps }, (_, stepIdx) => {
-          const startsBeat = stepIdx > 0 && stepIdx % 4 === 0;
           const isCurrentStep = stepIdx === activeStep;
           return (
-            <div
-              key={stepIdx}
-              className={`flex flex-col items-center gap-1 ${startsBeat ? 'ml-2' : ''}`}
-            >
+            <div key={stepIdx} className="flex flex-col items-center gap-1">
               {NOTES.map((note, noteIdx) => {
                 const on = grid[stepIdx]?.[noteIdx] || false;
                 return (

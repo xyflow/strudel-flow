@@ -1,6 +1,6 @@
 import { createElement } from 'react';
 import type { NodeDefinition } from './define-node';
-import { CallControls } from './shared/call-controls';
+import { CallControls } from './effects/shared/call-controls';
 import {
   callsFromValues,
   serializeCalls,

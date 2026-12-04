@@ -1,22 +1,7 @@
 import { defineNode } from '../define-node';
-import { SamplesControls } from './samples-controls';
 import { CodeControls } from './code-controls';
 
 export const programNodes = [
-  defineNode({
-    id: 'samples-node',
-    title: 'Samples',
-    category: 'Synths',
-    icon: 'Music',
-    order: 10,
-    parameters: {},
-    defaults: {} as {
-      source?: string;
-      sampleMap?: Record<string, string | string[]>;
-    },
-    generate: (_values, input) => input,
-    component: SamplesControls,
-  }),
   defineNode({
     id: 'expression-node',
     title: 'Code',
@@ -57,5 +42,5 @@ export const programNodes = [
   }),
 ].map((definition) => ({
   ...definition,
-  menuHidden: definition.id !== 'samples-node',
+  menuHidden: true,
 }));

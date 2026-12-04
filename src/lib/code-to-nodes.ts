@@ -2,7 +2,7 @@ import { parseChordProgressionSections } from '@/components/nodes/instruments/ch
 import {
   parseScaleString,
   type ScaleData,
-} from '@/components/nodes/instruments/scale/scale';
+} from '@/components/nodes/effects/scale/scale';
 import { hydraCodeToNodes } from './hydra-to-nodes';
 import {
   isExpressionValue,

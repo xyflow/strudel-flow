@@ -16,7 +16,6 @@ import { orderPatternNodes } from './order-pattern-nodes';
 
 function isSoundSource(node: AppNode): boolean {
   if (node.data.argumentBranch) return false;
-  if (node.type === 'scale-node') return false;
   if (node.type === 'synth-select-node') return !node.data.signal;
   const category = nodeDefinitions[node.type]?.category;
   return category === 'Instruments';
@@ -82,8 +81,7 @@ export function generateOutput(
           ? `stack(${inputs.join(', ')})`
           : (inputs[0] ??
             (options.fragment &&
-            (nodeDefinitions[node.type]?.category === 'Audio Effects' ||
-              node.type === 'scale-node')
+            nodeDefinitions[node.type]?.category === 'Audio Effects'
               ? '__flow_input__'
               : ''));
 

@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils';
 import { soundMap } from '@strudel/web';
 import { useEffect, useMemo, useState } from 'react';
 import { signals } from '@/lib/strudel-calls';
-import { CategorySelectItems } from '@/components/nodes/shared/category-select-items';
+import { CategorySelectItems } from './category-select-items';
 
 const waveforms = [
   { value: 'sine', label: 'Sine', path: 'M2 16 C8 2 12 2 18 16 S28 30 34 16' },
