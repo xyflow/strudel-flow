@@ -211,11 +211,11 @@ export function FlowsGallery({
             <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border py-20 text-center">
               <p className="text-sm font-medium">
                 {mode === 'yours'
-                  ? 'No shared flows on this browser yet.'
-                  : 'No flows shared yet.'}
+                  ? 'No kept flows on this browser yet.'
+                  : 'No flows kept yet.'}
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
-                Build a patch in the editor and click Share to publish it here.
+                Build a patch in the editor and click Keep to save it here.
               </p>
               <button
                 type="button"

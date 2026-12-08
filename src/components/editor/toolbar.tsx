@@ -2,6 +2,7 @@ import { useEffect, useState, type MouseEventHandler } from 'react';
 import { Panel } from '@xyflow/react';
 import logo from '@/assets/logo.svg?raw';
 import {
+  Bookmark,
   Check,
   Code2,
   Copy,
@@ -115,7 +116,7 @@ export function EditorToolbar({
       }
       setShared({ id: kept.id, url, title, copied });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not share flow.');
+      setError(err instanceof Error ? err.message : 'Could not keep flow.');
     } finally {
       setKeeping(false);
     }
@@ -316,16 +317,16 @@ export function EditorToolbar({
             type="button"
             onClick={handleKeep}
             disabled={!hasNodes || keeping}
-            aria-label="Share flow"
-            title="Share flow and copy link"
+            aria-label="Keep flow"
+            title="Keep flow and copy link"
             className="nodrag inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-2 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 sm:px-2.5"
           >
             {keeping ? (
               <Loader2 className="size-3.5 animate-spin" />
             ) : (
-              <Share2 className="size-3.5" />
+              <Bookmark className="size-3.5" />
             )}
-            <span className="hidden sm:inline">Share</span>
+            <span className="hidden sm:inline">Keep</span>
           </button>
 
           <ControlButton
