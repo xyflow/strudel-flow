@@ -25,6 +25,7 @@
     "hydra-synth": "^1.4.0",
     "lucide-react": "^0.456.0",
     "nanoid": "^5.0.9",
+    "obscenity": "^0.4.6",
     "react": "19.0.0",
     "react-dom": "19.0.0",
     "tailwind-merge": "^3.3.1",

@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Panel } from '@xyflow/react';
 import { Check, Pencil, X } from 'lucide-react';
+import { hasProfanity } from '@/lib/profanity';
 import { useAppStore } from '@/store/app-store';
 
 type ParsedNotes = {
@@ -57,6 +58,7 @@ function renderTextWithLinks(text: string): ReactNode {
         href={part}
         target="_blank"
         rel="noopener noreferrer"
+        onClick={(event) => event.stopPropagation()}
         className="underline decoration-primary/50 underline-offset-2 transition-colors hover:text-primary"
       >
         {part.replace(/^https?:\/\//, '')}
@@ -72,8 +74,8 @@ export function FlowNotes() {
   const setNotes = useAppStore((state) => state.setNotes);
   const [editing, setEditing] = useState(false);
 
-  if (!notes.trim() && !editing) return null;
-
+  const hasNotes = notes.trim().length > 0;
+  const flagged = hasProfanity(notes);
   const parsed = parseFlowNotes(notes);
 
   return (
@@ -95,8 +97,15 @@ export function FlowNotes() {
                 }
               }}
               placeholder="Track title&#10;by Your Name"
-              className="nowheel box-border w-full resize-none rounded border border-border/70 bg-background/70 px-2 py-1.5 font-mono text-sm leading-relaxed text-foreground outline-none focus:border-primary/60 sm:text-[11px]"
+              className={`nowheel box-border w-full resize-none rounded border bg-background/70 px-2 py-1.5 font-mono text-sm leading-relaxed text-foreground outline-none sm:text-[11px] ${
+                flagged
+                  ? 'border-destructive focus:border-destructive'
+                  : 'border-border/70 focus:border-primary/60'
+              }`}
             />
+            {flagged && (
+              <p className="text-[11px] text-destructive">Keep it PG!</p>
+            )}
             <div className="flex justify-end gap-1.5">
               <button
                 type="button"
@@ -108,14 +117,28 @@ export function FlowNotes() {
               </button>
             </div>
           </div>
-        ) : (
-          <div className="pr-12">
+        ) : hasNotes ? (
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => setEditing(true)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                setEditing(true);
+              }
+            }}
+            className="cursor-pointer pr-12"
+          >
             <div className="absolute top-1.5 right-1.5 flex items-center gap-0.5 opacity-75 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
               <button
                 type="button"
                 aria-label="Edit notes"
                 title="Edit notes"
-                onClick={() => setEditing(true)}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setEditing(true);
+                }}
                 className="flex size-6 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               >
                 <Pencil className="size-3" />
@@ -124,7 +147,10 @@ export function FlowNotes() {
                 type="button"
                 aria-label="Clear notes"
                 title="Clear notes"
-                onClick={() => setNotes('')}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setNotes('');
+                }}
                 className="flex size-6 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               >
                 <X className="size-3" />
@@ -141,7 +167,10 @@ export function FlowNotes() {
                 key={`by-${idx}`}
                 className="mt-0.5 truncate text-[11px] text-muted-foreground"
               >
-                by <span className="text-foreground/90">{renderTextWithLinks(author)}</span>
+                by{' '}
+                <span className="text-foreground/90">
+                  {renderTextWithLinks(author)}
+                </span>
               </p>
             ))}
             {parsed.extras.map((line, idx) => (
@@ -153,6 +182,15 @@ export function FlowNotes() {
               </p>
             ))}
           </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setEditing(true)}
+            className="flex items-center gap-2 font-mono text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <span>Title</span>
+            <Pencil className="size-3 opacity-70" />
+          </button>
         )}
       </div>
     </Panel>

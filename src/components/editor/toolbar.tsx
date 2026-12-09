@@ -28,6 +28,7 @@ import { FlowNotes } from './flow-notes';
 import { useAppStore } from '@/store/app-store';
 import { capturePatch, clearDraft, keepFlow } from '@/lib/patch';
 import { captureFlowThumbnail } from '@/lib/capture-thumb';
+import { hasProfanity } from '@/lib/profanity';
 import { appPath, appUrl } from '@/lib/routes';
 import { markFlowKept } from '@/hooks/use-draft-state';
 
@@ -93,10 +94,14 @@ export function EditorToolbar({
   const handleKeep = async () => {
     if (keeping || !hasNodes) return;
     useAppStore.setState({ isPlaying: false });
+    const state = capturePatch();
+    if (state.notes && hasProfanity(state.notes)) {
+      setError('Keep it PG!');
+      return;
+    }
     setKeeping(true);
     setError(null);
     try {
-      const state = capturePatch();
       const nodes = useAppStore.getState().nodes;
       const thumbnail = await captureFlowThumbnail(nodes);
       const kept = await keepFlow(state, thumbnail);

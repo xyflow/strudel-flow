@@ -1,5 +1,19 @@
 import process from 'node:process';
 import { Buffer } from 'node:buffer';
+import {
+  RegExpMatcher,
+  englishDataset,
+  englishRecommendedTransformers,
+} from 'obscenity';
+
+const profanityMatcher = new RegExpMatcher({
+  ...englishDataset.build(),
+  ...englishRecommendedTransformers,
+});
+
+function containsProfanity(text: unknown): boolean {
+  return typeof text === 'string' && text.trim().length > 0 && profanityMatcher.hasMatch(text);
+}
 
 const MAX_STATE_BYTES = 150_000;
 const MAX_THUMB_BYTES = 350_000;
@@ -179,6 +193,10 @@ export async function POST(request: Request): Promise<Response> {
 
   const summary =
     typeof body.summary === 'string' ? body.summary.trim().slice(0, 200) : '';
+  const stateNotes = (body.state as { notes?: unknown }).notes;
+  if (containsProfanity(summary) || containsProfanity(stateNotes)) {
+    return jsonResponse({ error: 'Keep it PG!' }, 400);
+  }
 
   let thumbBytes: Buffer | null = null;
   let thumbMime = 'image/webp';
