@@ -1,4 +1,4 @@
-import { Check, Settings2 } from 'lucide-react';
+import { Check, Palette } from 'lucide-react';
 import { useLayoutEffect, useState } from 'react';
 import {
   Popover,
@@ -50,8 +50,8 @@ export function AppearancePopover() {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <ControlButton title="Appearance settings">
-          <Settings2 className="size-4" />
+        <ControlButton title="Color & theme">
+          <Palette className="size-4" aria-hidden="true" />
         </ControlButton>
       </PopoverTrigger>
       <PopoverContent
