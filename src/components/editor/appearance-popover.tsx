@@ -87,14 +87,31 @@ export function AppearancePopover() {
               type="button"
               aria-pressed={theme === option.value}
               onClick={() => setTheme(option.value)}
-              className="flex min-w-0 items-center gap-2 rounded-md border p-2 text-left text-xs transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring aria-pressed:border-primary aria-pressed:bg-primary/10"
+              className={`relative flex min-w-0 items-center gap-2 rounded-md border p-2 text-left text-xs transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring aria-pressed:border-primary aria-pressed:bg-primary/10 ${
+                option.featured ? 'col-span-2' : ''
+              }`}
             >
+              {option.icon === 'tree' && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -top-2 -right-1.5 text-sm leading-none"
+                >
+                  🎄
+                </span>
+              )}
               <span
                 aria-hidden="true"
                 className="size-6 shrink-0 rounded-full border border-border"
                 style={{ backgroundColor: option.color }}
               />
-              <span className="min-w-0 flex-1">{option.label}</span>
+              <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                <span className="truncate">{option.label}</span>
+                {option.isNew && (
+                  <span className="shrink-0 rounded-full bg-primary/15 px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-primary uppercase">
+                    New
+                  </span>
+                )}
+              </span>
               {theme === option.value && (
                 <Check
                   aria-hidden="true"

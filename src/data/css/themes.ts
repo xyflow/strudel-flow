@@ -1,9 +1,18 @@
 import presets from './tweakcn-themes.json';
+import {
+  christmasPreset,
+  type SeasonalThemePreset,
+} from '@/components/seasonal/christmas-theme';
 
-export const themes = presets.map((preset) => ({
+const allPresets: SeasonalThemePreset[] = [christmasPreset, ...presets];
+
+export const themes = allPresets.map((preset) => ({
   value: preset.name,
   label: preset.title,
   color: preset.light.primary,
+  isNew: Boolean(preset.isNew),
+  icon: preset.icon,
+  featured: Boolean(preset.featured),
 }));
 
 function declarations(variables: Record<string, string>) {
@@ -14,7 +23,7 @@ function declarations(variables: Record<string, string>) {
 
 export const themeStyles: Record<string, string> = {};
 
-for (const preset of presets) {
+for (const preset of allPresets) {
   const dark = declarations(preset.dark);
   themeStyles[preset.name] = `
     :root { ${declarations(preset.light)} }
@@ -22,5 +31,6 @@ for (const preset of presets) {
     @media (prefers-color-scheme: dark) {
       :root:not([data-theme]) { ${dark} }
     }
+    ${preset.extraCss ?? ''}
   `;
 }

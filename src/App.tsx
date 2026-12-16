@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
 import Editor from '@/components/editor/editor';
 import { FlowsGallery } from '@/components/gallery/flows-gallery';
+import { ChristmasOverlay } from '@/components/seasonal/christmas-overlay';
 import { themeStyles } from '@/data/css/themes';
 import { appPath, stripBasePath } from '@/lib/routes';
 import { useAppStore } from '@/store/app-store';
@@ -74,11 +75,17 @@ export default function App() {
   const route = parseRoute(pathname);
 
   if (route.view === 'gallery') {
-    return <FlowsGallery mode={route.mode} onNavigate={navigate} />;
+    return (
+      <>
+        <ChristmasOverlay />
+        <FlowsGallery mode={route.mode} onNavigate={navigate} />
+      </>
+    );
   }
 
   return (
     <ReactFlowProvider>
+      <ChristmasOverlay />
       <div className="relative h-screen w-full overflow-hidden">
         <main className="h-full w-full">
           <Editor flowId={route.flowId} onNavigate={navigate} />

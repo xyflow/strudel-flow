@@ -115,7 +115,7 @@ export function FlowsGallery({
     <div className="h-screen w-full overflow-y-auto bg-background text-foreground">
       <div className="flex min-h-full w-full flex-col p-4 sm:p-6">
         <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border/70 pb-4">
-          <div className="flex h-12 items-center">
+          <div className="flex h-12 items-center sm:h-14">
             <a
               href={appPath('/')}
               onClick={(event) => {
@@ -128,7 +128,7 @@ export function FlowsGallery({
             >
               <span
                 aria-hidden="true"
-                className="block size-10 text-foreground"
+                className="block size-11 text-foreground sm:size-14"
                 dangerouslySetInnerHTML={{ __html: logo }}
               />
             </a>

@@ -173,7 +173,7 @@ export function EditorToolbar({
     <>
       <Panel
         position="top-left"
-        className="m-3! flex h-11 items-center gap-2 sm:m-6! sm:h-12"
+        className="m-3! flex h-11 items-center gap-2 sm:m-6! sm:h-14"
       >
         <a
           href={appPath('/')}
@@ -188,7 +188,7 @@ export function EditorToolbar({
         >
           <span
             aria-hidden="true"
-            className="block size-9 text-foreground sm:size-10"
+            className="block size-11 text-foreground sm:size-14"
             dangerouslySetInnerHTML={{ __html: logo }}
           />
         </a>
